@@ -70,8 +70,7 @@ chore(deps): update TypeScript
 ```
 
 The repository's `commit-msg` hook rejects invalid messages before commit creation.
-It shares the Git hook directory managed by Beads.
-If repository hooks are inactive, run `bd hooks install`.
+After installing project dependencies, enable the hook with `git config --local core.hooksPath .githooks`.
 To check a message directly:
 
 ```sh
@@ -80,25 +79,17 @@ printf '%s\n' 'feat(search): list stored searches' | pnpm commitlint
 
 ## Issue tracker
 
-Issues and specs live in Beads (`bd`), in shared mode with the `maintainer` role.
-The database is under `.beads/embeddeddolt/`.
+Issues and specs live in [beads_rust](https://github.com/Dicklesworthstone/beads_rust) (`br`).
+Each checkout uses a local SQLite database. Git shares the issue snapshot in `.beads/issues.jsonl`.
+For a fresh checkout or a checkout that used Dolt, follow [Beads setup](docs/development/setup.md#beads-setup).
+The [Beads skill](.agents/skills/beads/SKILL.md) covers the agent workflow.
 
-Use `bd prime` for core rules, command reference, and project memories.
-If its output is already in context, use that output.
-The [Beads skill](.agents/skills/beads/SKILL.md) provides the standard workflow.
-
-Repository conventions:
-
-- Store specs, plans, tasks, and follow-up work in Beads.
+- Store specs, plans, tasks, and follow-up work in beads_rust.
 - If explicitly requested, write named planning Markdown files and keep them untracked.
 - Add a closing comment before closing an issue.
 - Include the title with each issue reference: `` `<id>` — <title> ``.
-- Commit, push, and synchronize remote issue history only when explicitly authorized.
-- Explicit user and orchestrator instructions override generated Beads guidance.
-
-Issue sync uses `bd dolt pull` and `bd dolt push`, separately from source branches.
-The sync remote is `git+https://github.com/lhrnd0/slskd-cli.git`.
-For a new checkout, follow [Beads setup](docs/development/setup.md#beads-setup).
+- Run `br sync --flush-only` and review the issue snapshot before sharing tracker edits.
+- Commit or push issue changes only when explicitly authorized.
 
 ## Domain documentation
 

@@ -3,7 +3,6 @@
 *.db
 .beads-credential-key
 .beads/proxieddb/
-.beads/issues.jsonl
 *.gate.lock*
 node_modules/
 dist/

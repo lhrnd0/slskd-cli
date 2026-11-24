@@ -62,34 +62,33 @@ Use fixture tests for mutations; documentation review does not require live stat
 
 ## Beads setup
 
-Install [Beads](https://github.com/gastownhall/beads) separately from the project's pnpm dependencies.
-For a fresh clone, bootstrap before starting a coding agent or running other Beads commands:
+Install [beads_rust](https://github.com/Dicklesworthstone/beads_rust#installation) separately from the project's pnpm dependencies.
+From the repository root, load the tracked issue snapshot:
 
 ```sh
-git clone git@github.com:lhrnd0/slskd-cli.git
-cd slskd-cli
-chmod 700 .beads
-git config --local beads.role maintainer
-bd bootstrap --yes
-bd config get issue_prefix # should print slskd-cli
-bd stats
-bd ready
+br sync --import-only
+br config get issue_prefix
+br ready
 ```
 
-For a contributor checkout, replace `maintainer` with `contributor`.
-A normal clone does not fetch the issue history under `refs/dolt/data`.
-`bd bootstrap` restores published history using `.beads/config.yaml`; `bd init` is for new projects.
-Another checkout's issues appear only after that checkout publishes them.
-See upstream [clone and sync setup](https://github.com/gastownhall/beads/blob/main/docs/getting-started/sync-setup.md).
+The prefix is `slskd-cli`.
+Enable commit message validation after installing project dependencies:
 
-If the prefix or expected issues are missing, stop and inspect local data and remote history.
-Back up local data before recovery; setting a prefix alone does not restore issues.
+```sh
+git config --local core.hooksPath .githooks
+```
 
-### Maintaining agent hooks
+Before sharing issue edits, run `br sync --flush-only` and review the Git diff.
+After updating from Git, run `br sync --import-only`.
+If Git reports a conflict, resolve the JSONL records in Git first.
+If local SQLite and the resolved snapshot diverge, follow the [upstream sync safety guide](https://github.com/Dicklesworthstone/beads_rust/blob/main/docs/SYNC_SAFETY.md).
 
-Before `bd setup claude` or `bd setup codex`, copy existing instruction files to a temporary directory.
-After setup, restore those files while retaining required hook and skill changes.
-Preserve workflow pointers in `AGENTS.md` and the `@AGENTS.md` import in `CLAUDE.md`.
-This keeps generated Beads instructions from duplicating the existing guidance.
+### Retired Dolt tracker
 
-See [tracker conventions](../../CONTRIBUTING.md#issue-tracker) before working on issues.
+The beads_rust tracker starts empty. Original Beads issues remain in the archived Dolt tracker.
+Before updating a checkout that used `bd`, copy its entire `.beads` directory to a private location outside the repository.
+For beads_rust, use a fresh clone or update the existing checkout.
+If you update the existing checkout, move its `.beads` directory out of the repository.
+Run `git restore -- .beads` to restore the tracked files, then follow the import steps above.
+Use the Git hook setup above to replace any old `.beads/hooks` setting.
+Treat the old Dolt remote as an archive.

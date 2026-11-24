@@ -44,7 +44,9 @@ When authorized to create a commit, follow Conventional Commits using `<type>[op
 
 ### Issue tracker
 
-Use Beads (`bd`) for issues and specs.
+Use beads_rust (`br`) for issues and specs.
+At session start or after compaction, use `br ready` to find work.
+If an issue is active, recover its context with `br show <id>`.
 Before creating, claiming, or closing work, read [tracker guidance](CONTRIBUTING.md#issue-tracker).
 
 ### Triage labels
