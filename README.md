@@ -81,6 +81,7 @@ See [Downloading files](docs/guides/downloading.md) for selection, progress, and
 ## Documentation
 
 Start with the [documentation index](docs/README.md).
+Repository agent guidance lives in [docs/agents/](docs/agents/).
 
 | Find                                 | Read                                                                                                                                           |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
