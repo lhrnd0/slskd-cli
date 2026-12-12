@@ -32,12 +32,10 @@ Each page contains its subcommands, options, result fields, examples, and releva
 
 ## Development
 
-Start with [Contributing](../CONTRIBUTING.md) for contribution rules and domain guidance.
+Start with [Contributing](../CONTRIBUTING.md) for contribution rules.
 
 - [Setup](development/setup.md): build, run, and check a source checkout.
 - [Architecture](development/architecture.md): module responsibilities and state ownership.
-- [Issue tracker](../CONTRIBUTING.md#issue-tracker): repository conventions and synchronization.
-- [Beads setup](development/setup.md#beads-setup): set up issue tracking in a fresh checkout.
 - [Releasing](development/releasing.md): verification, source tags, publication, and recovery.
 
 ### Decisions and research

@@ -1,13 +1,6 @@
-# Beads / Dolt files (added by bd init)
-.dolt/
-*.db
-.beads-credential-key
-.beads/proxieddb/
-*.gate.lock*
 node_modules/
 dist/
 *.tgz
-.perles/
 
 # Local environment and registry credentials
 .env

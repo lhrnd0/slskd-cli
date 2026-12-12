@@ -76,39 +76,3 @@ To check a message directly:
 ```sh
 printf '%s\n' 'feat(search): list stored searches' | pnpm commitlint
 ```
-
-## Issue tracker
-
-Issues and specs live in [beads_rust](https://github.com/Dicklesworthstone/beads_rust) (`br`).
-Each checkout uses a local SQLite database. Git shares the issue snapshot in `.beads/issues.jsonl`.
-For a fresh checkout or a checkout that used Dolt, follow [Beads setup](docs/development/setup.md#beads-setup).
-The [Beads skill](.agents/skills/beads/SKILL.md) covers the agent workflow.
-
-- Store specs, plans, tasks, and follow-up work in beads_rust.
-- If explicitly requested, write named planning Markdown files and keep them untracked.
-- Add a closing comment before closing an issue.
-- Include the title with each issue reference: `` `<id>` — <title> ``.
-- Run `br sync --flush-only` and review the issue snapshot before sharing tracker edits.
-- Commit or push issue changes only when explicitly authorized.
-
-## Domain documentation
-
-This repository has one domain context.
-Before exploring or changing behavior, read [GLOSSARY.md](GLOSSARY.md) and relevant [ADRs](docs/adr/).
-Use the glossary's terms in code, documentation, and issues.
-Explain any conflict with an existing ADR before proposing a different approach.
-Add glossary entries only when a project-specific term needs a definition.
-Keep implementation details out of the glossary.
-Record an ADR only for a lasting trade-off that future contributors need to understand.
-
-## Triage labels
-
-| Canonical role    | Beads label       | Meaning                                |
-| ----------------- | ----------------- | -------------------------------------- |
-| `needs-triage`    | `needs-triage`    | Maintainer needs to evaluate the issue |
-| `needs-info`      | `needs-info`      | Waiting for more information           |
-| `ready-for-agent` | `ready-for-agent` | Fully specified and ready for an agent |
-| `ready-for-human` | `ready-for-human` | Requires human implementation          |
-| `wontfix`         | `wontfix`         | Will not be actioned                   |
-
-When a skill refers to a canonical triage role, use the corresponding Beads label.

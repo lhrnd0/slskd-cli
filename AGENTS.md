@@ -1,4 +1,4 @@
-# Agent Instructions
+# AGENTS.md
 
 ## Non-Interactive Shell Commands
 
@@ -40,24 +40,23 @@ pnpm test
 
 When authorized to create a commit, follow Conventional Commits using `<type>[optional scope][optional !]: <description>`. Allowed types are `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style`, and `test`. See `CONTRIBUTING.md` for the complete policy and examples.
 
-## Agents workflow
+## Agent workflow
 
 ### Issue tracker
 
-Use beads_rust (`br`) for issues and specs.
-At session start or after compaction, use `br ready` to find work.
-If an issue is active, recover its context with `br show <id>`.
-Before creating, claiming, or closing work, read [tracker guidance](CONTRIBUTING.md#issue-tracker).
+Use Backlog.md for issues and specs. See [issue tracker guidance](docs/agents/issue-tracker.md).
 
 ### Triage labels
 
-When assigning triage labels, use the [five canonical triage labels](CONTRIBUTING.md#triage-labels).
+Use the five canonical triage labels. See [triage labels](docs/agents/triage-labels.md).
 
 ### Domain docs
 
-Before exploring behavior, read [domain guidance](CONTRIBUTING.md#domain-documentation).
+Read the root glossary and relevant ADRs before exploring behavior. See [domain docs](docs/agents/domain.md).
 
 <!-- context7 -->
+
+## External documentation
 
 Use the `ctx7` CLI to fetch current documentation whenever the user asks about a library, framework, SDK, API, CLI tool, or cloud service — even well-known ones like React, Next.js, Prisma, Express, Tailwind, Django, or Spring Boot. This includes API syntax, configuration, version migration, porting code between libraries, platforms, or SQL dialects, library-specific debugging, setup instructions, and CLI tool usage. Use even when you think you know the answer — your training data may not reflect recent changes. Prefer this over web search for library docs.
 
@@ -76,4 +75,5 @@ For version-specific docs, use `/org/project/version` from the `library` output 
 
 If a command fails with a quota error, inform the user and suggest `pnpx ctx7@latest login` or setting `CONTEXT7_API_KEY` env var for higher limits. Do not silently fall back to training data.
 Run Context7 CLI requests outside Codex's default sandbox. If a Context7 CLI command fails with DNS or network errors such as ENOTFOUND, host resolution failures, or fetch failed, rerun it outside the sandbox instead of retrying inside the sandbox.
+
 <!-- context7 -->

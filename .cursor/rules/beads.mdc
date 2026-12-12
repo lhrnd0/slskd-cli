@@ -1,6 +1,0 @@
----
-alwaysApply: true
----
-
-Use beads_rust (`br`) for issue tracking. Follow the issue tracker guidance in CONTRIBUTING.md.
-Run `br ready` to find work and `br show <id>` to recover the context of an active issue.

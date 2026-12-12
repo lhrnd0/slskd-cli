@@ -60,35 +60,10 @@ Check JSON fields and behavior against implementation and existing tests.
 Check local links and section links, then run `pnpm format:check`.
 Use fixture tests for mutations; documentation review does not require live state changes.
 
-## Beads setup
+## Git hook setup
 
-Install [beads_rust](https://github.com/Dicklesworthstone/beads_rust#installation) separately from the project's pnpm dependencies.
-From the repository root, load the tracked issue snapshot:
-
-```sh
-br sync --import-only
-br config get issue_prefix
-br ready
-```
-
-The prefix is `slskd-cli`.
 Enable commit message validation after installing project dependencies:
 
 ```sh
 git config --local core.hooksPath .githooks
 ```
-
-Before sharing issue edits, run `br sync --flush-only` and review the Git diff.
-After updating from Git, run `br sync --import-only`.
-If Git reports a conflict, resolve the JSONL records in Git first.
-If local SQLite and the resolved snapshot diverge, follow the [upstream sync safety guide](https://github.com/Dicklesworthstone/beads_rust/blob/main/docs/SYNC_SAFETY.md).
-
-### Retired Dolt tracker
-
-The beads_rust tracker starts empty. Original Beads issues remain in the archived Dolt tracker.
-Before updating a checkout that used `bd`, copy its entire `.beads` directory to a private location outside the repository.
-For beads_rust, use a fresh clone or update the existing checkout.
-If you update the existing checkout, move its `.beads` directory out of the repository.
-Run `git restore -- .beads` to restore the tracked files, then follow the import steps above.
-Use the Git hook setup above to replace any old `.beads/hooks` setting.
-Treat the old Dolt remote as an archive.
