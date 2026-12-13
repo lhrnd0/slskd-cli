@@ -25,7 +25,7 @@ slskd --help
 ```
 
 With pnpm 12, use `pnpm add -g .`; `pnpm link --global` is no longer supported.
-See [Connection profile](../reference/configuration.md) before running operational commands.
+See [connection profile](../reference/configuration.md) before running operational commands.
 
 ## Checks
 

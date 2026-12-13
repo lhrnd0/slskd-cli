@@ -1,6 +1,6 @@
 # Connection profile
 
-The Connection profile supplies the slskd base URL, API key, and per-request timeout.
+The connection profile supplies the slskd base URL, API key, and per-request timeout.
 Use one trusted slskd instance with a ReadWrite API key.
 
 ## Profile file

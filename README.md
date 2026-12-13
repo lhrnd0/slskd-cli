@@ -5,8 +5,8 @@ The `slskd-cli` package provides the `slskd` command.
 
 The CLI is **agent-first**: commands run without prompts and return JSON with stable exit codes.
 People can use the same commands directly or compose them in scripts.
-Search for files, inspect Candidates, manage Transfers, and exchange Private messages.
-slskd owns Search, Transfer, and message state.
+Search for files, inspect candidates, manage transfers, and exchange private messages.
+slskd owns search, transfer, and message state.
 
 ## Requirements
 
@@ -18,7 +18,7 @@ slskd owns Search, Transfer, and message state.
 
 This CLI connects to a separate [slskd server](https://github.com/slskd/slskd).
 First, install, configure, and run slskd using that project's setup instructions.
-Then set the server's base URL and ReadWrite API key in the CLI's [Connection profile](#configuration).
+Then set the server's base URL and ReadWrite API key in the CLI's [connection profile](#configuration).
 Installing `slskd-cli` does not install or configure the server.
 
 ## Installation
@@ -53,11 +53,11 @@ On Unix-like systems, use `chmod 600` with the profile's actual path.
 slskd check
 ```
 
-See [Connection profile](docs/reference/configuration.md) for environment variables, flags, and timeout settings.
+See [connection profile](docs/reference/configuration.md) for environment variables, flags, and timeout settings.
 
-## First Workflow
+## First workflow
 
-Create a Search, then observe its Candidates:
+Create a search, then observe its candidates:
 
 ```sh
 slskd search create --query 'artist album'
@@ -65,16 +65,16 @@ slskd search candidates '<searchId>' --watch
 ```
 
 Use the returned `searchId` in the second command.
-Wait for `ended` with `reason: "completed"`, then inspect the Candidates and choose one.
-If observation ends with `reason: "deadline"`, watch the same Search again.
+Wait for `ended` with `reason: "completed"`, then inspect the candidates and choose one.
+If observation ends with `reason: "deadline"`, watch the same search again.
 
 ```sh
 slskd transfer enqueue '<searchId>' '<candidateId>' --yes
 slskd transfer show '<username>' '<transferId>'
 ```
 
-Use the chosen Candidate's identifier and username, and the returned Transfer's `id`.
-The CLI never ranks or selects Candidates for you.
+Use the chosen candidate's identifier and username, and the returned transfer's `id`.
+The CLI never ranks or selects candidates for you.
 slskd controls download locations; the CLI never moves or deletes downloaded files.
 See [Downloading files](docs/guides/downloading.md) for selection, progress, and uncertain outcomes.
 

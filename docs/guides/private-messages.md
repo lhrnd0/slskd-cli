@@ -3,7 +3,7 @@
 Use the configured slskd account to exchange one-to-one messages with a Soulseek username.
 The [message reference](../commands/message.md) contains options and result fields.
 
-## Read a Conversation
+## Read a conversation
 
 ```sh
 slskd message conversations --unacknowledged
@@ -29,7 +29,7 @@ After an uncertain send, inspect slskd before sending again.
 slskd message acknowledge 'peer' --id '<messageId>' --yes
 ```
 
-Use `--all` only when you intend to acknowledge the entire Conversation, including messages outside visible history.
+Use `--all` only when you intend to acknowledge the entire conversation, including messages outside visible history.
 Inspect per-message outcomes when an acknowledgement fails.
 See [acknowledgement behavior](../commands/message.md#acknowledge).
 
@@ -40,7 +40,7 @@ slskd message watch --username 'peer' --new-only --timeout 60
 ```
 
 This skips the initial backlog and observes later incoming messages for up to 60 seconds.
-Without `--username`, the watcher discovers Conversations between polls.
+Without `--username`, the watcher discovers conversations between polls.
 Watching never acknowledges messages or sends replies.
 
 ## History and observation limits

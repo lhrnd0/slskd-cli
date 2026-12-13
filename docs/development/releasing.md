@@ -37,9 +37,9 @@ Assess development dependency risks separately when dependencies change.
 
 | Evidence       | Required verification                                                                                           |
 | -------------- | --------------------------------------------------------------------------------------------------------------- |
-| Live Workflow  | Search-to-Transfer, folder selections, repeated enqueue, and wrong-username rejection                           |
+| Live workflow  | Search-to-transfer, folder selections, repeated enqueue, and wrong-username rejection                           |
 | Live mutations | Cancellation and deletion with test-owned data; message sending and acknowledgement with a known test recipient |
-| Record         | Exact CLI commit, slskd version, and results with credentials and Private message text removed                  |
+| Record         | Exact CLI commit, slskd version, and results with credentials and private message text removed                  |
 | Package        | All CLI tests pass against the installed tarball without source files or development dependencies               |
 
 Keep live validation tasks open until their acceptance criteria pass.
@@ -82,12 +82,12 @@ slskd check
 
 Verify that the registry version, distribution tag, source commit, and release notes agree.
 Only then remove the README's unpublished notice.
-For **48 hours**, monitor installation and Workflow reports.
-Collect command names, CLI and slskd versions, exit codes, and redacted errors; exclude credentials and Private message text.
+For **48 hours**, monitor installation and workflow reports.
+Collect command names, CLI and slskd versions, exit codes, and redacted errors; exclude credentials and private message text.
 
 ## Recover a defective preview
 
-If credentials leak or a mutation targets the wrong Transfer, stop release promotion immediately.
+If credentials leak or a mutation targets the wrong transfer, stop release promotion immediately.
 Deprecate the defective version with an explanation, then verify and publish a corrected prerelease.
 Move `next` to a verified version when available; the first preview has no previous publication to restore.
 Transfer cancellation does not establish release recovery.

@@ -10,18 +10,18 @@ _Avoid_: room message, chat-room message
 
 **Conversation**:
 The private-message exchange between the Soulseek account connected to the slskd instance and one other Soulseek username.
-_Avoid_: chat room, Workflow
+_Avoid_: chat room, workflow
 
 **Message acknowledgement**:
-The explicit acknowledgement of an incoming Private message by the local slskd account. It does not establish that a remote recipient has read an outgoing message.
+The explicit acknowledgement of an incoming private message by the local slskd account. It does not establish that a remote recipient has read an outgoing message.
 _Avoid_: read receipt, delivery confirmation
 
 **Unacknowledged message**:
-An incoming Private message that slskd currently reports as awaiting Message acknowledgement.
+An incoming private message that slskd currently reports as awaiting message acknowledgement.
 _Avoid_: guaranteed unread message, unseen message
 
 **Message identifier**:
-An opaque reference to one Private message in a Conversation, including its timestamp as part of its identity.
+An opaque reference to one private message in a conversation, including its timestamp as part of its identity.
 _Avoid_: numeric server ID, delivery receipt
 
 **Agent-first CLI**:
@@ -37,7 +37,7 @@ The locally configured slskd base URL and API key used by the CLI to authenticat
 _Avoid_: embedded credential, anonymous connection
 
 **ReadWrite API key**:
-The least-privilege slskd API key role required by this CLI to query Searches, manage Transfers, send Private messages, and acknowledge incoming messages.
+The least-privilege slskd API key role required by this CLI to query searches, manage transfers, send private messages, and acknowledge incoming messages.
 _Avoid_: Administrator key, ReadOnly key
 
 **Compatible slskd**:
@@ -65,11 +65,11 @@ A slskd-backed discovery operation whose candidates are retrieved and inspected 
 _Avoid_: automatic acquisition, recommendation
 
 **Search identifier**:
-The UUID assigned by slskd to a Search, shared when creating or listing Searches, querying Candidates, and enqueuing a selection.
+The UUID assigned by slskd to a search, shared when creating or listing searches, querying candidates, and enqueuing a selection.
 _Avoid_: search query, keyword string
 
 **Expired search**:
-A Search reported as expired by slskd, whose Candidates are no longer available for use.
+A search reported as expired by slskd, whose candidates are no longer available for use.
 _Avoid_: completed search, timed-out search
 
 **Search query**:
@@ -89,7 +89,7 @@ A cancellation request that reports a completed or already-cancelled transfer as
 _Avoid_: cancellation failure, repeated cancellation
 
 **State-changing command**:
-A CLI command that modifies the slskd instance, such as changing a Search or Transfer, sending a Private message, or performing Message acknowledgement. It requires its own literal `--yes` acknowledgement.
+A CLI command that modifies the slskd instance, such as changing a search or transfer, sending a private message, or performing message acknowledgement. It requires its own literal `--yes` acknowledgement.
 _Avoid_: query, inspection command
 
 **Workflow state**:

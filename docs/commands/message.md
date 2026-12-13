@@ -1,14 +1,14 @@
 # message
 
-Exchange Private messages through the Soulseek account connected to slskd.
+Exchange private messages through the Soulseek account connected to slskd.
 Chat rooms and an interactive chat screen are outside this release.
 All subcommands accept shared [connection options](../reference/configuration.md#overrides).
 
 | Subcommand                      | Purpose                                  |
 | ------------------------------- | ---------------------------------------- |
-| [conversations](#conversations) | List Conversations and pending counts    |
+| [conversations](#conversations) | List conversations and pending counts    |
 | [list](#list)                   | Inspect available message history        |
-| [send](#send)                   | Send one Private message                 |
+| [send](#send)                   | Send one private message                 |
 | [acknowledge](#acknowledge)     | Explicitly acknowledge incoming messages |
 | [watch](#watch)                 | Observe incoming messages                |
 
@@ -19,8 +19,8 @@ slskd message conversations
 slskd message conversations --unacknowledged
 ```
 
-Includes inactive Conversations.
-`--unacknowledged` selects Conversations with pending messages.
+Includes inactive conversations.
+`--unacknowledged` selects conversations with pending messages.
 
 ```json
 {
@@ -84,8 +84,8 @@ Use `messageId` for selection; outgoing messages can have `serverId:0`.
 
 ### History metadata
 
-slskd 0.26.1 exposes the latest **100 messages per Conversation**, without pagination.
-The pending-message filter runs after this limit; older Unacknowledged messages can be absent.
+slskd 0.26.1 exposes the latest **100 messages per conversation**, without pagination.
+The pending-message filter runs after this limit; older unacknowledged messages can be absent.
 
 | Field                  | Meaning                                                      |
 | ---------------------- | ------------------------------------------------------------ |
@@ -93,7 +93,7 @@ The pending-message filter runs after this limit; older Unacknowledged messages 
 | `complete`, `lossless` | Always `false`, including empty filtered history             |
 | `returnedBeforeFilter` | Number of messages available before the CLI's pending filter |
 
-The individual-Conversation pending count can itself be capped at 100.
+The individual-conversation pending count can itself be capped at 100.
 The CLI keeps no message archive or persistent consumer position.
 
 ## send
@@ -156,7 +156,7 @@ Each entry contains `messageId` and `outcome`, with an optional `error` code and
 Outcomes are `acknowledged`, `existing`, `failed`, `uncertain`, or `not_attempted`.
 After a failure, later selections remain `not_attempted`; earlier successful acknowledgements remain in effect.
 
-`--all` acknowledges the entire Conversation, including messages outside the visible history window.
+`--all` acknowledges the entire conversation, including messages outside the visible history window.
 The command verifies that slskd reports no pending messages afterward.
 Success returns `{username,all:true,outcome:"acknowledged"}`.
 Concurrent arrivals or replay can prevent verification and produce `outcome:"uncertain"` with an error.
@@ -171,7 +171,7 @@ slskd message watch --username 'peer' --new-only --poll-interval-ms 1000 --timeo
 
 | Option                    | Meaning                                                   | Default                                |
 | ------------------------- | --------------------------------------------------------- | -------------------------------------- |
-| `--username <username>`   | Observe one peer, including its first Conversation        | Discover all Conversations             |
+| `--username <username>`   | Observe one peer, including its first conversation        | Discover all conversations             |
 | `--new-only`              | Record the initial snapshot without emitting its messages | Emit initial pending incoming messages |
 | `--poll-interval-ms <ms>` | Integer from `100` to `60000`                             | `5000`                                 |
 | `--timeout <seconds>`     | Integer from `1` to `2147483`; total observation duration | Until interrupted                      |
@@ -192,7 +192,7 @@ Events use the shared [NDJSON envelope](../reference/output.md#watch-streams).
 | Event     | Fields                              | Meaning                                                            |
 | --------- | ----------------------------------- | ------------------------------------------------------------------ |
 | `started` | `username`, `history`               | Initial snapshot succeeded; `username:null` means all peers        |
-| `message` | `message`                           | One full incoming Private message                                  |
+| `message` | `message`                           | One full incoming private message                                  |
 | `ended`   | `reason:"deadline"`, `messageCount` | Duration expired; count covers emitted messages in this invocation |
 
 The initial snapshot emits available Unacknowledged incoming messages unless `--new-only` is set.
@@ -209,8 +209,8 @@ The watcher does not promise lossless capture or exactly-once processing.
 ## Errors and upstream evidence
 
 Relevant errors include `INVALID_INPUT`, `MISSING_CONVERSATION`, `MESSAGE_REJECTED`, `PARTIAL_ACKNOWLEDGEMENT`, and `AMBIGUOUS_MUTATION`.
-The watcher can wait for a filtered username's first Conversation instead of failing because none exists yet.
-See [shared errors](../reference/errors.md) and the [Private messages guide](../guides/private-messages.md).
+The watcher can wait for a filtered username's first conversation instead of failing because none exists yet.
+See [shared errors](../reference/errors.md) and the [private messages guide](../guides/private-messages.md).
 
 Compatible-version upstream sources:
 [Conversation controller](https://github.com/slskd/slskd/blob/0.26.1/src/slskd/Messaging/API/Controllers/ConversationsController.cs),

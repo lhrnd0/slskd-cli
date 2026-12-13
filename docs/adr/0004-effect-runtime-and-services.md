@@ -2,7 +2,7 @@
 
 The CLI uses Effect 4.1.4 for configuration, requests, operations, watch streams, and command parsing.
 Typed failures keep operational errors visible in Effect signatures.
-Explicit services supply the Connection profile and authenticated requests.
+Explicit services supply the connection profile and authenticated requests.
 The runtime provides cancellation across the complete request, including response body reads.
 
 This adds a production dependency and requires contributors to understand Effect services, layers, and cancellation.
@@ -17,6 +17,6 @@ Request timeouts cover headers and complete bodies.
 External cancellation retains its original reason and takes precedence when it first aborts the request.
 Requests have no automatic retries, and state-changing requests remain sequential.
 
-slskd remains the authority for Workflow state, Conversations, and Private messages.
+slskd remains the authority for workflow state, conversations, and private messages.
 The CLI adds no persistent state, message archive, or watch cursor.
 The built CLI subprocess remains the contract test boundary.

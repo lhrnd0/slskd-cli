@@ -6,26 +6,26 @@ slskd controls download locations; these commands never move or delete downloade
 
 | Subcommand          | Purpose                                 |
 | ------------------- | --------------------------------------- |
-| [enqueue](#enqueue) | Enqueue a Candidate or folder selection |
-| [show](#show)       | Inspect one Transfer                    |
+| [enqueue](#enqueue) | Enqueue a candidate or folder selection |
+| [show](#show)       | Inspect one transfer                    |
 | [cancel](#cancel)   | Request cancellation                    |
 | [clear](#clear)     | Clear all completed download records    |
 | [delete](#delete)   | Remove one download record              |
 
 ## enqueue
 
-### Enqueue a Candidate
+### Enqueue a candidate
 
 ```sh
 slskd transfer enqueue '<searchId>' '<candidateId>' --yes
 ```
 
 Use identifiers returned by [search](search.md#candidates).
-The command rereads slskd results and checks Search availability and Candidate association.
-A Candidate needs a username, remote path, byte size, and no reported lock.
+The command rereads slskd results and checks search availability and candidate association.
+A candidate needs a username, remote path, byte size, and no reported lock.
 
 It first checks downloads for the same username, remote path, and size.
-A matching Transfer returns `existing:true`; a new enqueue uses slskd's batch API.
+A matching transfer returns `existing:true`; a new enqueue uses slskd's batch API.
 
 ```json
 {
@@ -49,8 +49,8 @@ A matching Transfer returns `existing:true`; a new enqueue uses slskd's batch AP
 }
 ```
 
-`transfer` uses the [Transfer fields](#transfer-fields) below.
-See [Downloading files](../guides/downloading.md) for the full Workflow.
+`transfer` uses the [transfer fields](#transfer-fields) below.
+See [Downloading files](../guides/downloading.md) for the full workflow.
 
 ### Enqueue folder files
 
@@ -65,18 +65,18 @@ Enqueue refreshes the directory and validates selections before submitting them.
 
 `--all` includes eligible artwork and other non-audio files, excludes nested directories, and reports ineligible files under `skipped`.
 An explicit identifier becomes invalid when the selected remote path or size changes.
-Matching existing Transfers are returned without another enqueue.
+Matching existing transfers are returned without another enqueue.
 
 | Result field                         | Meaning                                                                             |
 | ------------------------------------ | ----------------------------------------------------------------------------------- |
 | `folderRef`, `username`, `directory` | The refreshed folder identity                                                       |
-| `files`                              | Per-file outcomes and known Transfer details                                        |
+| `files`                              | Per-file outcomes and known transfer details                                        |
 | `skipped`                            | Ineligible folder entries excluded by `--all`                                       |
 | `counts`                             | Counts for `selected`, `enqueued`, `existing`, `failed`, `uncertain`, and `skipped` |
 
 Each `files` entry contains `fileId`, `path`, `size`, `outcome`, and `transfer`.
 `outcome` is `enqueued`, `existing`, `failed`, or `uncertain`.
-`transfer` is a Transfer object or `null`; failures can include an `error` code and message.
+`transfer` is a transfer object or `null`; failures can include an `error` code and message.
 
 ```json
 {
@@ -118,7 +118,7 @@ Each `files` entry contains `fileId`, `path`, `size`, `outcome`, and `transfer`.
 ```
 
 Partial failures retain `result` with `ok:false` and a nonzero exit code.
-Successful Transfers remain queued.
+Successful transfers remain queued.
 No eligible files produces `INVALID_INPUT`, with skipped entries retained when available.
 See [Release folders](../guides/release-folders.md) for inspection and recovery.
 
@@ -128,9 +128,9 @@ See [Release folders](../guides/release-folders.md) for inspection and recovery.
 slskd transfer show '<username>' '<transferId>'
 ```
 
-Use the Transfer's `id` returned by enqueue, together with its username.
-The command returns one Transfer object under `result`.
-A new process can inspect it with the same Connection profile.
+Use the transfer's `id` returned by enqueue, together with its username.
+The command returns one transfer object under `result`.
+A new process can inspect it with the same connection profile.
 
 ### Transfer fields
 
@@ -147,7 +147,7 @@ A new process can inspect it with the same Connection profile.
 | `exception`                                  | Reported failure detail, or `null`                                  |
 
 Unavailable progress values are `null`.
-slskd 0.26.1 does not expose resolved local paths for individual Transfers, so `destination` is normally `null`.
+slskd 0.26.1 does not expose resolved local paths for individual transfers, so `destination` is normally `null`.
 The configured download root does not establish the final file path.
 Transfer completion does not verify local file contents.
 
@@ -163,7 +163,7 @@ slskd transfer cancel '<username>' '<transferId>' --yes
 
 Returns `{action:"cancel",changed,transfer}` under `result`.
 If the current state is recognized as terminal, it returns `changed:false` without another cancellation.
-Otherwise, it requests cancellation and rereads the Transfer.
+Otherwise, it requests cancellation and rereads the transfer.
 The compound-state limitation above also affects this terminal-state check.
 
 ## clear
@@ -181,14 +181,14 @@ Returns `{action:"clear",scope:"completed-downloads",changed:true}` under `resul
 slskd transfer delete '<username>' '<transferId>' --yes
 ```
 
-Removes one Transfer record through slskd's `remove=true` endpoint.
-It may cancel an active Transfer first.
+Removes one transfer record through slskd's `remove=true` endpoint.
+It may cancel an active transfer first.
 Returns `{action:"delete",id,username,removed:true}` under `result`.
 
 ## Errors
 
 Relevant errors include `INVALID_CANDIDATE`, `MISSING_SEARCH`, `EXPIRED_SEARCH`, `MISSING_CANDIDATE`, `TRANSFER_NOT_FOUND`, and `PARTIAL_ENQUEUE`.
-A wrong username cannot identify another peer's Transfer.
-Every Transfer mutation requires its own literal `--yes`.
+A wrong username cannot identify another peer's transfer.
+Every transfer mutation requires its own literal `--yes`.
 After `AMBIGUOUS_MUTATION`, inspect slskd before repeating the operation.
 See [shared errors and partial results](../reference/errors.md).

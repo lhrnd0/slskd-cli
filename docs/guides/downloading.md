@@ -1,20 +1,20 @@
 # Downloading files
 
-Use this Workflow to find files, select a Candidate, and inspect its Transfer.
-First, configure your [Connection profile](../reference/configuration.md) and run `slskd check`.
+Use this workflow to find files, select a candidate, and inspect its transfer.
+First, configure your [connection profile](../reference/configuration.md) and run `slskd check`.
 
-## Find and inspect Candidates
+## Find and inspect candidates
 
 ```sh
 slskd search create --query 'artist album'
 slskd search candidates '<searchId>' --watch
 ```
 
-Use the returned Search UUID in the second command.
-Wait for the watch's end event; follow [Watching Searches](watching-searches.md) if its deadline expires.
-To reuse a retained Search, obtain its identifier with `slskd search list`.
+Use the returned search UUID in the second command.
+Wait for the watch's end event; follow [Watching searches](watching-searches.md) if its deadline expires.
+To reuse a retained search, obtain its identifier with `slskd search list`.
 
-Inspect the [Candidate fields](../commands/search.md#candidate-fields) before choosing a file.
+Inspect the [candidate fields](../commands/search.md#candidate-fields) before choosing a file.
 Compare filename, path, size, audio attributes, and peer availability against your needs.
 Missing metadata does not establish quality or completeness.
 If you need the whole release, inspect its [folder](release-folders.md) before enqueueing.
@@ -25,23 +25,23 @@ If you need the whole release, inspect its [folder](release-folders.md) before e
 slskd transfer enqueue '<searchId>' '<candidateId>' --yes
 ```
 
-Supply the selected Candidate's identifiers exactly as returned.
+Supply the selected candidate's identifiers exactly as returned.
 Record the returned `transfer.id` and its `username`.
-`existing:true` means the CLI found a matching Transfer instead of creating another.
+`existing:true` means the CLI found a matching transfer instead of creating another.
 
-## Observe the Transfer
+## Observe the transfer
 
 ```sh
 slskd transfer show '<username>' '<transferId>'
 ```
 
 Inspect raw `state`, normalized `status`, `terminal`, progress, and failure detail.
-The [Transfer reference](../commands/transfer.md#transfer-fields) explains the current compound-state limitation.
-Repeat inspection as needed; the CLI has no Transfer watch command.
+The [transfer reference](../commands/transfer.md#transfer-fields) explains the current compound-state limitation.
+Repeat inspection as needed; the CLI has no transfer watch command.
 
 slskd controls the final download location.
 If `destination` is `null`, the CLI cannot establish the local path.
 Transfer completion does not verify local file contents.
 
 After an [uncertain mutation](../reference/errors.md#unknown-mutation-outcome), inspect slskd before repeating enqueue.
-Use [Transfer commands](../commands/transfer.md) when you intend to cancel or remove records.
+Use [transfer commands](../commands/transfer.md) when you intend to cancel or remove records.

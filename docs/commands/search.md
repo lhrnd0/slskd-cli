@@ -1,15 +1,15 @@
 # search
 
-Create Searches, inspect Candidates, and discover peer folders.
+Create searches, inspect candidates, and discover peer folders.
 All subcommands accept shared [connection options](../reference/configuration.md#overrides).
 
 | Subcommand                | Purpose                                            |
 | ------------------------- | -------------------------------------------------- |
-| [list](#list)             | List Searches stored in slskd                      |
-| [create](#create)         | Start a literal Search query                       |
-| [candidates](#candidates) | Inspect Candidates or watch Search progress        |
-| [folder](#folder)         | Discover or refresh a Candidate's immediate folder |
-| [delete](#delete)         | Delete a Search and its responses                  |
+| [list](#list)             | List searches stored in slskd                      |
+| [create](#create)         | Start a literal search query                       |
+| [candidates](#candidates) | Inspect candidates or watch search progress        |
+| [folder](#folder)         | Discover or refresh a candidate's immediate folder |
+| [delete](#delete)         | Delete a search and its responses                  |
 
 ## list
 
@@ -17,8 +17,8 @@ All subcommands accept shared [connection options](../reference/configuration.md
 slskd search list
 ```
 
-Returns active and completed Searches, including older Searches still retained by slskd.
-It does not fetch Candidates.
+Returns active and completed searches, including older searches still retained by slskd.
+It does not fetch candidates.
 
 ```json
 {
@@ -42,7 +42,7 @@ It does not fetch Candidates.
 
 Each summary contains a `searchId`, `query`, raw `state`, timestamps, and response, file, and locked-file counts.
 Unavailable metadata is `null`; an empty instance returns `searches: []`.
-Use the listed UUID directly with `candidates`, `folder`, `delete`, or Candidate enqueue.
+Use the listed UUID directly with `candidates`, `folder`, `delete`, or candidate enqueue.
 
 ## create
 
@@ -52,7 +52,7 @@ slskd search create --query 'artist album' --lifetime-seconds 60
 
 | Option                         | Meaning                                 | Default |
 | ------------------------------ | --------------------------------------- | ------- |
-| `--query <text>`               | Required, nonblank literal Search query | —       |
+| `--query <text>`               | Required, nonblank literal search query | —       |
 | `--lifetime-seconds <seconds>` | Integer from `5` to `300`               | `60`    |
 
 The CLI passes the query without rewriting it or inferring filters.
@@ -62,9 +62,9 @@ This command does not require `--yes`.
 { "ok": true, "result": { "searchId": "<searchId>", "lifetimeSeconds": 60 } }
 ```
 
-`searchId` is slskd's UUID, shared across all Search commands.
-Previous signed CLI Search references are unsupported; use `list` to obtain the UUID.
-The lifetime controls collection, not how long completed Candidates remain available.
+`searchId` is slskd's UUID, shared across all search commands.
+Previous signed CLI search references are unsupported; use `list` to obtain the UUID.
+The lifetime controls collection, not how long completed candidates remain available.
 slskd owns retention; the CLI imposes no separate age limit.
 
 For slskd 0.26.1, the CLI converts seconds to milliseconds for the upstream timeout field.
@@ -78,7 +78,7 @@ slskd search candidates '<searchId>' --watch --poll-interval-ms 1000 --watch-tim
 ```
 
 Without `--watch`, returns the current `{searchId,candidates:[...]}` snapshot.
-The CLI does not rank or select Candidates.
+The CLI does not rank or select candidates.
 
 ```json
 {
@@ -113,7 +113,7 @@ The CLI does not rank or select Candidates.
 
 | Fields                                            | Meaning                                            |
 | ------------------------------------------------- | -------------------------------------------------- |
-| `candidateId`, `searchId`                         | Opaque Candidate identifier and its Search UUID    |
+| `candidateId`, `searchId`                         | Opaque candidate identifier and its search UUID    |
 | `username`, `path`, `filename`                    | Source peer, remote path, and basename             |
 | `extension`, `size`                               | Reported extension and byte size                   |
 | `queueLength`, `hasFreeUploadSlot`, `uploadSpeed` | Reported peer availability and upload speed        |
@@ -122,7 +122,7 @@ The CLI does not rank or select Candidates.
 
 Unavailable metadata is `null`.
 Extensions reflect upstream metadata and can be empty.
-Candidate identifiers belong to their Search; pass both identifiers when enqueueing.
+Candidate identifiers belong to their search; pass both identifiers when enqueueing.
 
 ### Watch options
 
@@ -142,8 +142,8 @@ Every event appears under `result` in the shared [output envelope](../reference/
 | Event       | Fields                                                               | Meaning                                                    |
 | ----------- | -------------------------------------------------------------------- | ---------------------------------------------------------- |
 | `started`   | `searchId`                                                           | Observation attached successfully                          |
-| `progress`  | `searchId`, `state`, `responseCount`, `fileCount`, `lockedFileCount` | Raw Search state and counts on every successful state poll |
-| `candidate` | `searchId`, `candidate`                                              | One full normalized Candidate                              |
+| `progress`  | `searchId`, `state`, `responseCount`, `fileCount`, `lockedFileCount` | Raw search state and counts on every successful state poll |
+| `candidate` | `searchId`, `candidate`                                              | One full normalized candidate                              |
 | `ended`     | `searchId`, `reason`, `candidateCount`                               | Observation ended through completion or its deadline       |
 
 ```json
@@ -154,12 +154,12 @@ Every event appears under `result` in the shared [output envelope](../reference/
 
 Progress includes initial and completed snapshots, even when counts do not change.
 Unavailable counts are `null`.
-Search counts describe slskd's Search; `candidateCount` counts distinct Candidates emitted during this invocation.
-Metadata changes do not emit a second event for an existing Candidate identifier.
+Search counts describe slskd's search; `candidateCount` counts distinct candidates emitted during this invocation.
+Metadata changes do not emit a second event for an existing candidate identifier.
 
-slskd 0.26.1 publishes accumulated Candidates through REST when the Search finalizes.
-Counts can increase while the Candidate list remains empty.
-The watcher provides live progress without promising incremental Candidate arrivals.
+slskd 0.26.1 publishes accumulated candidates through REST when the search finalizes.
+Counts can increase while the candidate list remains empty.
+The watcher provides live progress without promising incremental candidate arrivals.
 
 When state includes `Completed`, the CLI fetches one final response snapshot, then emits `ended` with `reason: "completed"`.
 `Completed` can accompany `TimedOut`, `Cancelled`, or `Errored`.
@@ -167,9 +167,9 @@ A completed progress record alone is not the end event.
 The final snapshot does not guarantee a lossless result set during upstream response finalization.
 See [finalization evidence](../research/search-filtering.md#rest-delivery-and-freshness-limitation).
 
-`reason: "deadline"` exits successfully without establishing Search completion.
-A new invocation replays available Candidates and deduplicates only within that invocation.
-See [Watching Searches](../guides/watching-searches.md) for resuming and combining results.
+`reason: "deadline"` exits successfully without establishing search completion.
+A new invocation replays available candidates and deduplicates only within that invocation.
+See [Watching searches](../guides/watching-searches.md) for resuming and combining results.
 See [watch stream termination](../reference/output.md#watch-streams) for errors, signals, and closed pipes.
 
 ## folder
@@ -179,10 +179,10 @@ slskd search folder '<searchId>' '<candidateId>' --yes
 slskd search folder '<folderRef>' --yes
 ```
 
-Discovery requests the Candidate's immediate directory from its peer.
-Refresh uses a returned `folderRef` without requiring the original Search.
+Discovery requests the candidate's immediate directory from its peer.
+Refresh uses a returned `folderRef` without requiring the original search.
 Both forms require `--yes` and use the configured request timeout.
-Neither form starts Transfers.
+Neither form starts transfers.
 
 The result contains `folderRef`, `username`, `directory`, and `files`.
 
@@ -227,7 +227,7 @@ See [Release folders](../guides/release-folders.md) before choosing files.
 slskd search delete '<searchId>' --yes
 ```
 
-Deletes the Search and its stored responses.
+Deletes the search and its stored responses.
 Returns `{searchId,deleted:true}` under `result`.
 After an uncertain deletion, inspect `search list` before deciding whether to retry.
 
@@ -235,7 +235,7 @@ After an uncertain deletion, inspect `search list` before deciding whether to re
 
 Relevant errors include `INVALID_INPUT`, `MISSING_SEARCH`, `EXPIRED_SEARCH`, `MISSING_CANDIDATE`, and `UNAVAILABLE_FOLDER`.
 Missing directories and incomplete responses are errors, rather than successful empty folders.
-Expired or missing Searches are errors, rather than normal watch completion.
+Expired or missing searches are errors, rather than normal watch completion.
 See [shared errors](../reference/errors.md) for connection failures and uncertain mutations.
 
 Compatible-version upstream sources:

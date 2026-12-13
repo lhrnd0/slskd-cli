@@ -1,7 +1,7 @@
 # Documentation
 
 Use these pages to configure the CLI, learn commands, and complete tasks.
-For installation and a first Workflow, start with the [README](../README.md).
+For installation and a first workflow, start with the [README](../README.md).
 
 ## Commands
 
@@ -10,17 +10,17 @@ Each page contains its subcommands, options, result fields, examples, and releva
 | Command                          | Purpose                                                               |
 | -------------------------------- | --------------------------------------------------------------------- |
 | [check](commands/check.md)       | Check connectivity and slskd compatibility                            |
-| [search](commands/search.md)     | Create and inspect Searches, observe Candidates, and discover folders |
+| [search](commands/search.md)     | Create and inspect searches, observe candidates, and discover folders |
 | [transfer](commands/transfer.md) | Enqueue, inspect, cancel, and remove download records                 |
-| [message](commands/message.md)   | Inspect, send, acknowledge, and watch Private messages                |
+| [message](commands/message.md)   | Inspect, send, acknowledge, and watch private messages                |
 
 ## Guides
 
 | Task                                          | Guide                                            |
 | --------------------------------------------- | ------------------------------------------------ |
-| Select a Candidate and observe its Transfer   | [Downloading files](guides/downloading.md)       |
+| Select a candidate and observe its transfer   | [Downloading files](guides/downloading.md)       |
 | Inspect and enqueue a complete folder         | [Release folders](guides/release-folders.md)     |
-| Follow Search progress and resume observation | [Watching Searches](guides/watching-searches.md) |
+| Follow search progress and resume observation | [Watching searches](guides/watching-searches.md) |
 | Read, send, and acknowledge messages          | [Private messages](guides/private-messages.md)   |
 
 ## Reference
@@ -40,9 +40,9 @@ Start with [Contributing](../CONTRIBUTING.md) for contribution rules.
 
 ### Decisions and research
 
-- [slskd owns Workflow state](adr/0001-slskd-owns-workflow-state.md).
+- [slskd owns workflow state](adr/0001-slskd-owns-workflow-state.md).
 - [Node.js, TypeScript, and npm distribution](adr/0002-node-typescript-npm-distribution.md).
-- [slskd owns Private message state](adr/0003-slskd-owns-private-message-state.md).
+- [slskd owns private message state](adr/0003-slskd-owns-private-message-state.md).
 - [Search filtering research](research/search-filtering.md): upstream evidence and proposed behavior; proposals are not implemented command reference.
 
 ## Upstream slskd
