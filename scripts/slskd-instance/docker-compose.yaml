@@ -1,0 +1,17 @@
+services:
+  slskd:
+    image: slskd/slskd:0.26.2
+    user: "${SLSKD_INSTANCE_UID}:${SLSKD_INSTANCE_GID}"
+    environment:
+      SLSKD_CONFIG: /test-config/slskd.yml
+      SLSKD_NO_HTTPS: "true"
+    ports:
+      - "127.0.0.1:5030:5030"
+    volumes:
+      - type: bind
+        source: ${SLSKD_INSTANCE_APP_DIR}
+        target: /app
+      - type: bind
+        source: ${SLSKD_INSTANCE_CONFIG_DIR}/slskd.yml
+        target: /test-config/slskd.yml
+        read_only: true

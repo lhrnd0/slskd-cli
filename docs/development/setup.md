@@ -27,6 +27,29 @@ slskd --help
 With pnpm 12, use `pnpm add -g .`; `pnpm link --global` is no longer supported.
 See [connection profile](../reference/configuration.md) before running operational commands.
 
+## Local slskd test instance
+
+On first startup, `container.sh` creates `.local/slskd-instance/` and writes `slskd.yml` and `cli.toml` there.
+It generates a shared ReadWrite API key, a web password, and a Soulseek username and password.
+Git ignores these files. Subsequent starts reuse the local configuration.
+Soulseek stays disconnected by default.
+The web UI and API listen on `127.0.0.1:5030`.
+
+With Docker running and `openssl` available, run these commands from the repository root:
+
+```sh
+scripts/slskd-instance/container.sh up
+pnpm build
+SLSKD_CLI_CONFIG="$PWD/.local/slskd-instance/cli.toml" node dist/cli.js check
+scripts/slskd-instance/container.sh stop
+```
+
+Each checkout stores its own database, logs, and downloads in `.local/slskd-instance/app/`.
+Stop the instance in one checkout before starting it in another. Both use port `5030`.
+
+For live tests, set `flags.no_connect` to `false` in `.local/slskd-instance/slskd.yml`.
+Run `container.sh stop` and `container.sh up` to apply the changes.
+
 ## Checks
 
 ```sh
