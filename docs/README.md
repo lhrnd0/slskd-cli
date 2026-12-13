@@ -1,7 +1,7 @@
 # Documentation
 
 Use these pages to configure the CLI, learn commands, and complete tasks.
-For installation and a first workflow, start with the [README](../README.md).
+For installation and getting started, start with the [README](../README.md).
 
 ## Commands
 

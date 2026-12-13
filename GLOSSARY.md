@@ -48,8 +48,19 @@ _Avoid_: best-effort server, unverified version
 A repeatable agent-executed sequence that discovers content through slskd, selects files, enqueues them, and observes transfer completion.
 _Avoid_: chat session, manual procedure
 
+**File**:
+An item a Soulseek peer shares for download, such as a track or artwork.
+To match the file to an existing transfer, the CLI uses the peer's username, remote path, and byte size.
+
+**Folder file identifier**:
+An opaque reference (`fileId`) to one file in a peer folder listing.
+Use it with the folder reference to enqueue the file.
+If the remote path or byte size changes, select the file again from the refreshed listing.
+_Avoid_: candidate identifier, filename
+
 **Candidate**:
-A search result exposed by slskd that a calling agent explicitly evaluates and selects before it is enqueued.
+A search result that describes a file.
+The calling agent evaluates the candidate before selecting it for enqueue.
 _Avoid_: automatic match, best result
 
 **Candidate identifier**:
@@ -77,7 +88,8 @@ The single literal free-text string supplied by the calling agent when it create
 _Avoid_: query DSL, rewritten query
 
 **Transfer**:
-The slskd-managed download created when a selected candidate is enqueued; its reported completed status is the workflow's completion authority.
+The slskd-managed download of a file selected from a search or a peer folder listing.
+The workflow uses the status reported by slskd to determine when the transfer completes.
 _Avoid_: locally verified file, CLI job
 
 **Transfer destination**:

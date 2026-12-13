@@ -23,8 +23,8 @@ Installing `slskd-cli` does not install or configure the server.
 
 ## Installation
 
-The source tag [v0.1.0-beta.1](https://github.com/lhrnd0/slskd-cli/tree/v0.1.0-beta.1) exists.
 **The npm package is not published yet.**
+
 For now, use the [source setup](docs/development/setup.md).
 
 After publication, install the preview:
@@ -55,7 +55,7 @@ slskd check
 
 See [connection profile](docs/reference/configuration.md) for environment variables, flags, and timeout settings.
 
-## First workflow
+## Getting started
 
 Create a search, then observe its candidates:
 
