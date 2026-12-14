@@ -62,7 +62,9 @@ pnpm test
 pnpm package:check
 ```
 
-`pnpm test` builds the CLI and runs the existing tests against fixture servers.
+`pnpm test` builds the CLI and runs the CLI fixture and release-tag suites in Vitest.
+`pnpm typecheck` checks the CLI, Vitest configuration, and TypeScript test files.
+`pnpm test:e2e` runs the separate suite that needs a local slskd test instance.
 CI checks Linux and macOS with Node.js 24.
 Windows remains unverified.
 
@@ -73,7 +75,9 @@ Windows remains unverified.
 | `pnpm package:check` | Verify a packed installation without source files or development dependencies |
 
 The package check uses a temporary global prefix, production dependencies, and disabled installation scripts.
-It checks package contents, offline help, fixture-backed `check`, and all CLI tests against the installed package.
+It checks package contents, offline help, and fixture-backed `check`.
+Vitest runs from the checkout and starts CLI subprocesses from the installed package.
+The package check runs the CLI fixture suite. `pnpm test` also runs the release-tag suite.
 It uses the public npm registry and removes temporary files afterward.
 See [Releasing](releasing.md) for artifact retention and publication requirements.
 

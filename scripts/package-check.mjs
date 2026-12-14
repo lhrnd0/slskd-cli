@@ -128,23 +128,6 @@ try {
     ok: true,
     result: { compatible: true, version: "0.26.1", apiKeyRole: "unverified" },
   });
-  // The legacy fixtures locate the installed artifact relative to their own files.
-  const legacyFixtures = (await readdir(join(root, "test"))).filter((name) =>
-    name.endsWith(".test.mjs"),
-  );
-  if (legacyFixtures.length > 0) {
-    await mkdir(join(installed, "test"));
-    for (const name of legacyFixtures) {
-      await copyFile(join(root, "test", name), join(installed, "test", name));
-    }
-    const legacyTests = await exec(process.execPath, ["--test", "test/*.test.mjs"], {
-      cwd: installed,
-      env,
-      timeout: 120000,
-    });
-    process.stdout.write(legacyTests.stdout);
-    process.stderr.write(legacyTests.stderr);
-  }
   // Keep the test runner in the checkout and point CLI subprocesses at the installed artifact.
   const tests = await exec("pnpm", ["exec", "vitest", "run", "--project", "cli-fixture"], {
     cwd: root,
