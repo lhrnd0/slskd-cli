@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -128,11 +128,27 @@ try {
     ok: true,
     result: { compatible: true, version: "0.26.1", apiKeyRole: "unverified" },
   });
-  // Exercise the installed artifact without the source tree or development dependencies.
-  await cp(join(root, "test"), join(installed, "test"), { recursive: true });
-  const tests = await exec(process.execPath, ["--test"], {
-    cwd: installed,
-    env,
+  // The legacy fixtures locate the installed artifact relative to their own files.
+  const legacyFixtures = (await readdir(join(root, "test"))).filter((name) =>
+    name.endsWith(".test.mjs"),
+  );
+  if (legacyFixtures.length > 0) {
+    await mkdir(join(installed, "test"));
+    for (const name of legacyFixtures) {
+      await copyFile(join(root, "test", name), join(installed, "test", name));
+    }
+    const legacyTests = await exec(process.execPath, ["--test", "test/*.test.mjs"], {
+      cwd: installed,
+      env,
+      timeout: 120000,
+    });
+    process.stdout.write(legacyTests.stdout);
+    process.stderr.write(legacyTests.stderr);
+  }
+  // Keep the test runner in the checkout and point CLI subprocesses at the installed artifact.
+  const tests = await exec("pnpm", ["exec", "vitest", "run", "--project", "cli-fixture"], {
+    cwd: root,
+    env: { ...env, SLSKD_TEST_PACKAGE_DIR: installed },
     timeout: 120000,
   });
   process.stdout.write(tests.stdout);

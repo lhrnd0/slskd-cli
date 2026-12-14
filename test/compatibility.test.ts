@@ -4,23 +4,38 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import { test, type TestContext } from "vitest";
+import { cliCwd } from "./cli-target.js";
 
-function profile(t, contents) {
+interface CliResult {
+  code: string | number;
+  stdout: string;
+  stderr: string;
+}
+
+interface FixtureOptions {
+  stallBody?: boolean;
+  status?: number;
+  raw?: string;
+  version?: unknown;
+  delay?: number;
+}
+
+function profile(t: TestContext, contents?: string) {
   const directory = mkdtempSync(join(tmpdir(), "slskd-compatibility-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  t.onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
   const path = join(directory, "config.toml");
   if (contents !== undefined) writeFileSync(path, contents);
   return { path, directory };
 }
 
-function cli(args, env = {}) {
-  return new Promise((resolve, reject) => {
+function cli(args: readonly string[], env: NodeJS.ProcessEnv = {}) {
+  return new Promise<CliResult>((resolve, reject) => {
     execFile(
       process.execPath,
       ["dist/cli.js", ...args],
       {
-        cwd: new URL("..", import.meta.url),
+        cwd: cliCwd,
         env: {
           ...process.env,
           SLSKD_CLI_CONFIG: "/nonexistent/slskd-compatibility.toml",
@@ -39,7 +54,7 @@ function cli(args, env = {}) {
   });
 }
 
-function failure(result, code, errorCode, message) {
+function failure(result: CliResult, code: number, errorCode: string, message: string) {
   assert.equal(result.code, code, result.stdout);
   assert.equal(result.stderr, "");
   assert.deepEqual(JSON.parse(result.stdout), {
@@ -48,9 +63,13 @@ function failure(result, code, errorCode, message) {
   });
 }
 
-async function fixture(t, options = {}) {
-  const calls = [];
-  const timers = [];
+async function fixture(t: TestContext, options: FixtureOptions = {}) {
+  const calls: {
+    method: string | undefined;
+    path: string | undefined;
+    key: string | string[] | undefined;
+  }[] = [];
+  const timers: NodeJS.Timeout[] = [];
   let bodyClosed = false;
   const server = createServer((req, res) => {
     calls.push({ method: req.method, path: req.url, key: req.headers["x-api-key"] });
@@ -69,14 +88,21 @@ async function fixture(t, options = {}) {
     if (options.delay) timers.push(setTimeout(send, options.delay));
     else send();
   });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(async () => {
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  t.onTestFinished(async () => {
     timers.forEach(clearTimeout);
     server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
   });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
   return {
-    url: `http://127.0.0.1:${server.address().port}`,
+    url: `http://127.0.0.1:${address.port}`,
     calls,
     get bodyClosed() {
       return bodyClosed;
@@ -149,7 +175,7 @@ test("help covers command syntax and options without reading an invalid profile 
       ["message", "watch"],
       ["--username", "--new-only", "--poll-interval-ms", "--timeout"],
     ],
-  ];
+  ] as const;
   for (const [topic, terms] of topics) {
     for (const args of [
       [...topic, "--help"],
@@ -179,7 +205,7 @@ test("parser errors precede profile access and preserve exact diagnostics", asyn
     [["help", "unknown"], "Unknown help topic."],
     [["unknown"], "Unknown command."],
     [["check", "extra"], "Unknown command."],
-  ]) {
+  ] as const) {
     failure(await cli(args, env), 2, "INVALID_INPUT", message);
   }
   for (const flag of ["help", "yes", "watch", "all", "stdin", "unacknowledged", "new-only"]) {
@@ -208,7 +234,7 @@ test("literal flag diagnostics keep argv order before invalid configuration", as
     [["unknown", "--yes"], "--yes is only valid for state-changing commands."],
     [["search", "unknown", "--text", "hello"], "Message flags require a message command."],
     [["message", "unknown", "--help"], "Unknown help topic."],
-  ])
+  ] as const)
     failure(await cli(args, env), 2, "INVALID_INPUT", message);
 });
 
@@ -238,7 +264,7 @@ test("acknowledgement and command-specific flag validation precede profile acces
       "INVALID_INPUT",
       "A flag is not valid for this message command.",
     ],
-  ]) {
+  ] as const) {
     failure(await cli(args, { SLSKD_CLI_CONFIG: config.path }), 2, errorCode, message);
   }
 });
@@ -298,7 +324,7 @@ test("Connection profile values resolve from file, environment, then flags with 
         SLSKD_API_KEY: "env-secret",
       },
     ],
-  ];
+  ] as const;
   for (const [args, env] of cases) {
     const result = await cli(args.length ? args : ["check"], env);
     assert.equal(result.code, 0, result.stdout);
@@ -312,7 +338,7 @@ test("Connection profile values resolve from file, environment, then flags with 
     [file, "file-secret"],
     [environment, "env-secret"],
     [flag, "flag-secret"],
-  ]) {
+  ] as const) {
     assert.deepEqual(host.calls, [{ method: "GET", path: "/api/v0/application/version", key }]);
   }
 });
@@ -392,14 +418,14 @@ test("invalid connection values preserve messages and never contact slskd", asyn
     [["--timeout-ms", "0"], "timeoutMs must be a positive integer."],
     [["--timeout-ms", "1.5"], "timeoutMs must be a positive integer."],
     [["--timeout-ms", "2147483648"], "timeoutMs must be a positive integer."],
-  ]) {
+  ] as const) {
     failure(await cli(["check", ...args], env), 2, "INVALID_INPUT", message);
   }
   assert.deepEqual(host.calls, []);
 });
 
 test("check failures preserve error envelopes, exit codes, redaction and a single request", async (t) => {
-  for (const [options, code, errorCode, message] of [
+  const cases: [FixtureOptions, number, string, string][] = [
     [{ status: 401 }, 4, "AUTHENTICATION", "slskd rejected the API key or its permissions."],
     [{ status: 403 }, 4, "AUTHENTICATION", "slskd rejected the API key or its permissions."],
     [{ status: 500 }, 7, "REMOTE", "slskd returned HTTP 500."],
@@ -410,7 +436,8 @@ test("check failures preserve error envelopes, exit codes, redaction and a singl
       "INCOMPATIBLE",
       "slskd did not return a recognizable application version.",
     ],
-  ]) {
+  ];
+  for (const [options, code, errorCode, message] of cases) {
     const host = await fixture(t, { ...(options.status ? { raw: '"secret"' } : {}), ...options });
     const result = await cli(["check"], { SLSKD_BASE_URL: host.url, SLSKD_API_KEY: "secret" });
     failure(result, code, errorCode, message);

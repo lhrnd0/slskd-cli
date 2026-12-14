@@ -30,8 +30,8 @@
     "format:check": "oxfmt --check .",
     "lint": "oxlint . --deny-warnings",
     "lint:fix": "oxlint . --fix",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "pnpm run build && node --test",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
+    "test": "pnpm run build && node --test 'test/*.test.mjs' 'scripts/*.test.mjs' && vitest run --project cli-fixture --project release",
     "package:check": "pnpm run build && node scripts/package-check.mjs",
     "prepack": "pnpm run build"
   },
@@ -46,7 +46,8 @@
     "@types/node": "^24.0.0",
     "oxfmt": "^0.73.0",
     "oxlint": "^1.88.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=24"
