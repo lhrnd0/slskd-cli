@@ -1,18 +1,19 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createServer } from "node:http";
-import test from "node:test";
+import { test } from "vitest";
+import { cliCwd } from "./cli-target.js";
 
 const SEARCH_ID = "11111111-1111-4111-8111-111111111111";
 const candidatePath = "Albums\\A&B [Deluxe]\\01 - Intro.flac";
 
-function run(args, env) {
-  return new Promise((resolve) =>
+function run(args: string[], env: { url: string }) {
+  return new Promise<{ code: string | number; stdout: string; stderr: string }>((resolve) =>
     execFile(
       process.execPath,
       ["dist/cli.js", ...args],
       {
-        cwd: new URL("..", import.meta.url),
+        cwd: cliCwd,
         env: {
           ...process.env,
           SLSKD_CLI_CONFIG: "/missing/folder-test.toml",
@@ -26,7 +27,7 @@ function run(args, env) {
 }
 
 async function fixture(
-  listing = [
+  listing: unknown = [
     {
       name: "Albums\\A&B [Deluxe]",
       files: [
@@ -50,18 +51,24 @@ async function fixture(
       files: [{ filename: "nested.flac", size: 7, extension: "flac" }],
     },
   ],
-  options = {},
+  options: {
+    username?: string;
+    candidatePath?: string;
+    directoryStatus?: number;
+    delayDirectory?: number;
+  } = {},
 ) {
-  const calls = [];
+  const calls: { method: string | undefined; url: string; body: string }[] = [];
   const server = createServer(async (req, res) => {
-    const chunks = [];
+    const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk);
-    calls.push({ method: req.method, url: req.url, body: Buffer.concat(chunks).toString() });
-    const send = (status, value) => {
+    const requestUrl = req.url ?? "/";
+    calls.push({ method: req.method, url: requestUrl, body: Buffer.concat(chunks).toString() });
+    const send = (status: number, value: unknown) => {
       res.writeHead(status, { "content-type": "application/json" });
       res.end(value === null ? "" : JSON.stringify(value));
     };
-    const path = new URL(req.url, "http://localhost").pathname;
+    const path = new URL(requestUrl, "http://localhost").pathname;
     if (path === "/api/v0/application/version") return send(200, "0.26.1");
     if (path === `/api/v0/searches/${SEARCH_ID}`)
       return send(200, { id: SEARCH_ID, state: "Completed" });
@@ -87,13 +94,20 @@ async function fixture(
     }
     return send(404, {});
   });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
   return {
-    url: `http://127.0.0.1:${server.address().port}`,
+    url: `http://127.0.0.1:${address.port}`,
     calls,
     close: () => {
       server.closeAllConnections();
-      return new Promise((resolve) => server.close(resolve));
+      return new Promise<void>((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      );
     },
   };
 }
@@ -121,7 +135,9 @@ test("search folder expands a Search Candidate to immediate files and reusable r
     assert.match(folder.files[2].ineligibleReason, /immediate directory/i);
     assert.equal(folder.files[3].eligible, false);
     assert.equal(folder.files[3].isLocked, true);
-    assert.deepEqual(JSON.parse(f.calls.at(-1).body), { directory: "Albums\\A&B [Deluxe]" });
+    const directoryRequest = f.calls.at(-1);
+    assert.ok(directoryRequest);
+    assert.deepEqual(JSON.parse(directoryRequest.body), { directory: "Albums\\A&B [Deluxe]" });
     const shown = await run(["search", "folder", folder.folderRef, "--yes"], f);
     assert.equal(shown.code, 0, shown.stdout);
     assert.deepEqual(JSON.parse(shown.stdout).result, folder);
@@ -302,7 +318,8 @@ test("malformed immediate file metadata remains visible and ineligible", async (
       f,
     );
     assert.equal(result.code, 0, result.stdout);
-    const files = JSON.parse(result.stdout).result.files;
+    const files: { eligible: boolean; size: number | null }[] = JSON.parse(result.stdout).result
+      .files;
     assert.equal(files.length, 3);
     assert.ok(files.every((file) => !file.eligible));
     assert.ok(files.every((file) => file.size === null || file.size === 4));
