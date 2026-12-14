@@ -4,18 +4,18 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import test from "node:test";
+import { test, type TestContext } from "vitest";
 
 const script = fileURLToPath(new URL("./release-tag.mjs", import.meta.url));
 const tag = "v0.2.0-beta.1";
 
-function fixture(t, version = "0.2.0-beta.1") {
+function fixture(t: TestContext, version = "0.2.0-beta.1") {
   const directory = mkdtempSync(join(tmpdir(), "slskd-release-tag-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  t.onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
   const remote = join(directory, "remote.git");
   const checkout = join(directory, "checkout");
   mkdirSync(checkout);
-  const git = (...args) =>
+  const git = (...args: string[]) =>
     execFileSync("git", args, {
       cwd: checkout,
       encoding: "utf8",
@@ -34,7 +34,7 @@ function fixture(t, version = "0.2.0-beta.1") {
   git("remote", "add", "origin", remote);
   git("push", "-u", "origin", "main");
   const commit = git("rev-parse", "HEAD");
-  const run = (env = {}) =>
+  const run = (env: NodeJS.ProcessEnv = {}) =>
     spawnSync(process.execPath, [script], {
       cwd: checkout,
       env: {

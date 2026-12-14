@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createServer } from "node:http";
-import { test } from "node:test";
+import { test } from "vitest";
+import { cliCwd } from "./cli-target.js";
 
 const root = "C:\\Music\\Release";
 const transferIds = Array.from(
@@ -13,13 +14,47 @@ const releaseFiles = [
   ...Array.from({ length: 12 }, (_, i) => `track-${i + 2}.flac`),
 ];
 
-function run(args, env) {
-  return new Promise((resolve) =>
+interface BatchFile {
+  filename: string;
+  size: number;
+}
+
+interface BatchRequest {
+  id: string;
+  files: BatchFile[];
+}
+
+interface FixtureTransfer extends BatchFile {
+  id: string;
+  username: string;
+  state: string;
+}
+
+interface FixtureOptions {
+  existing?: FixtureTransfer[];
+  listingFiles?: string[];
+  emptyListing?: boolean;
+  extensions?: Record<number, string>;
+  locked?: number[];
+  rejectBatchAuth?: boolean;
+  batchStatus?: number;
+  ambiguous?: boolean;
+  partial?: boolean;
+  serverFailure?: boolean;
+  delayedResponse?: number;
+}
+
+function run(args: string[], env: { url: string }) {
+  return new Promise<{
+    code: string | number;
+    json: ReturnType<typeof JSON.parse>;
+    stderr: string;
+  }>((resolve) =>
     execFile(
       process.execPath,
       ["dist/cli.js", ...args],
       {
-        cwd: new URL("..", import.meta.url),
+        cwd: cliCwd,
         env: {
           ...process.env,
           SLSKD_CLI_CONFIG: "/nonexistent/folder-enqueue.toml",
@@ -29,7 +64,7 @@ function run(args, env) {
         timeout: 5000,
       },
       (error, stdout, stderr) => {
-        let json;
+        let json: ReturnType<typeof JSON.parse>;
         try {
           json = JSON.parse(stdout);
         } catch {
@@ -41,20 +76,21 @@ function run(args, env) {
   );
 }
 
-async function fixture(options = {}) {
-  const calls = [];
+async function fixture(options: FixtureOptions = {}) {
+  const calls: { method: string | undefined; path: string; body: string }[] = [];
   let transfers = options.existing ?? [];
-  let lastBatch = null;
+  let lastBatch: { batch: { id: string; transfers: FixtureTransfer[] }; failures: [] } | null =
+    null;
   let nextId = 0;
   let changed = false;
   let listingFiles = options.listingFiles ?? releaseFiles;
   const server = createServer(async (req, res) => {
-    const chunks = [];
+    const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk);
     const body = Buffer.concat(chunks).toString();
-    const path = new URL(req.url, "http://localhost").pathname;
+    const path = new URL(req.url ?? "/", "http://localhost").pathname;
     calls.push({ method: req.method, path, body });
-    const send = (status, value) => {
+    const send = (status: number, value?: unknown) => {
       res.writeHead(status, { "content-type": "application/json" });
       res.end(value === undefined ? "" : JSON.stringify(value));
     };
@@ -88,11 +124,11 @@ async function fixture(options = {}) {
           : [],
       );
     if (path === "/api/v0/transfers/downloads/batches" && req.method === "POST") {
-      const payload = JSON.parse(body);
+      const payload: BatchRequest = JSON.parse(body);
       if (options.rejectBatchAuth) return send(401, {});
       if (options.batchStatus === 409) {
         const created = payload.files.map((file) => ({
-          id: transferIds[nextId++],
+          id: transferIds[nextId++]!,
           username: "alice",
           filename: file.filename,
           size: file.size,
@@ -109,7 +145,7 @@ async function fixture(options = {}) {
       const accepted =
         options.partial || options.serverFailure ? payload.files.slice(0, 1) : payload.files;
       const created = accepted.map((file) => ({
-        id: transferIds[nextId++],
+        id: transferIds[nextId++]!,
         username: "alice",
         filename: file.filename,
         size: file.size,
@@ -137,25 +173,30 @@ async function fixture(options = {}) {
     }
     return send(404, {});
   });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
   return {
-    url: `http://127.0.0.1:${server.address().port}`,
+    url: `http://127.0.0.1:${address.port}`,
     calls,
     setChanged: () => {
       changed = true;
     },
-    setListingFiles: (value) => {
+    setListingFiles: (value: string[]) => {
       listingFiles = value;
     },
     close: () =>
-      new Promise((resolve) => {
+      new Promise<void>((resolve, reject) => {
         server.closeAllConnections();
-        server.close(resolve);
+        server.close((error) => (error ? reject(error) : resolve()));
       }),
   };
 }
 
-async function discover(host) {
+async function discover(host: { url: string }) {
   const candidates = await run(
     ["search", "candidates", "11111111-1111-4111-8111-111111111111"],
     host,
@@ -177,15 +218,17 @@ async function discover(host) {
 
 test("packaged CLI enqueues all 13 fresh immediate-folder files and repeat resolves existing Transfers", async (t) => {
   const host = await fixture();
-  t.after(host.close);
+  t.onTestFinished(host.close);
   const folder = await discover(host);
   const enqueued = await run(["transfer", "enqueue", folder.folderRef, "--all", "--yes"], host);
   assert.equal(enqueued.code, 0, enqueued.stderr);
   assert.equal(enqueued.json.result.counts.enqueued, 13);
   assert.equal(enqueued.json.result.files.length, 13);
-  assert.ok(enqueued.json.result.files.every((file) => file.transfer?.id));
+  assert.ok(
+    enqueued.json.result.files.every((file: { transfer?: { id: string } }) => file.transfer?.id),
+  );
   const payload = JSON.parse(
-    host.calls.find((call) => call.method === "POST" && call.path.endsWith("/batches")).body,
+    host.calls.find((call) => call.method === "POST" && call.path.endsWith("/batches"))!.body,
   );
   assert.equal(payload.files.length, 13);
   assert.equal("searchId" in payload, false);
@@ -200,7 +243,7 @@ test("packaged CLI enqueues all 13 fresh immediate-folder files and repeat resol
 
 test("packaged CLI requires acknowledgement and rejects stale IDs and conflicting modes before mutation", async (t) => {
   const host = await fixture();
-  t.after(host.close);
+  t.onTestFinished(host.close);
   const folder = await discover(host);
   const noAck = await run(["transfer", "enqueue", folder.folderRef, folder.files[0].fileId], host);
   assert.equal(noAck.json.error.code, "ACKNOWLEDGEMENT_REQUIRED");
@@ -226,7 +269,7 @@ test("explicit selections deduplicate, preserve existing Transfers, and have ord
     state: "Queued",
   };
   const first = await fixture({ existing: [existing] });
-  t.after(first.close);
+  t.onTestFinished(first.close);
   const folder = await discover(first);
   const selected = [
     folder.files[2].fileId,
@@ -240,12 +283,12 @@ test("explicit selections deduplicate, preserve existing Transfers, and have ord
   assert.equal(result.json.result.counts.existing, 1);
   assert.equal(result.json.result.counts.enqueued, 2);
   const firstBatch = JSON.parse(
-    first.calls.find((call) => call.path.endsWith("/batches") && call.method === "POST").body,
+    first.calls.find((call) => call.path.endsWith("/batches") && call.method === "POST")!.body,
   );
   assert.equal(firstBatch.files.length, 2);
 
   const second = await fixture({ existing: [existing] });
-  t.after(second.close);
+  t.onTestFinished(second.close);
   const secondFolder = await discover(second);
   const reordered = await run(
     [
@@ -260,14 +303,14 @@ test("explicit selections deduplicate, preserve existing Transfers, and have ord
   );
   assert.equal(reordered.code, 0);
   const secondBatch = JSON.parse(
-    second.calls.find((call) => call.path.endsWith("/batches") && call.method === "POST").body,
+    second.calls.find((call) => call.path.endsWith("/batches") && call.method === "POST")!.body,
   );
   assert.equal(firstBatch.id, secondBatch.id);
 });
 
 test("partial batch failures retain successful Transfer IDs and ambiguous POST is not retried", async (t) => {
   const host = await fixture({ partial: true });
-  t.after(host.close);
+  t.onTestFinished(host.close);
   const folder = await discover(host);
   const partial = await run(
     [
@@ -290,7 +333,7 @@ test("partial batch failures retain successful Transfer IDs and ambiguous POST i
   );
 
   const uncertainHost = await fixture({ ambiguous: true });
-  t.after(uncertainHost.close);
+  t.onTestFinished(uncertainHost.close);
   const uncertainFolder = await discover(uncertainHost);
   const uncertain = await run(
     ["transfer", "enqueue", uncertainFolder.folderRef, uncertainFolder.files[0].fileId, "--yes"],
@@ -307,7 +350,7 @@ test("partial batch failures retain successful Transfer IDs and ambiguous POST i
 
 test("409 batch conflict reconciles by batch identity and authentication keeps exit code 4", async (t) => {
   const conflictHost = await fixture({ batchStatus: 409 });
-  t.after(conflictHost.close);
+  t.onTestFinished(conflictHost.close);
   const folder = await discover(conflictHost);
   const conflict = await run(
     ["transfer", "enqueue", folder.folderRef, folder.files[0].fileId, "--yes"],
@@ -327,7 +370,7 @@ test("409 batch conflict reconciles by batch identity and authentication keeps e
   );
 
   const authHost = await fixture({ rejectBatchAuth: true });
-  t.after(authHost.close);
+  t.onTestFinished(authHost.close);
   const authFolder = await discover(authHost);
   const auth = await run(
     ["transfer", "enqueue", authFolder.folderRef, authFolder.files[0].fileId, "--yes"],
@@ -339,7 +382,7 @@ test("409 batch conflict reconciles by batch identity and authentication keeps e
 
 test("changed file sizes are rejected against a fresh listing and --all skips locked files", async (t) => {
   const changedHost = await fixture();
-  t.after(changedHost.close);
+  t.onTestFinished(changedHost.close);
   const previous = await discover(changedHost);
   changedHost.setChanged();
   const stale = await run(
@@ -355,7 +398,7 @@ test("changed file sizes are rejected against a fresh listing and --all skips lo
   );
 
   const lockedHost = await fixture({ locked: [3], extensions: { 12: "jpg" } });
-  t.after(lockedHost.close);
+  t.onTestFinished(lockedHost.close);
   const folder = await discover(lockedHost);
   assert.equal(folder.files[12].eligible, true, "non-audio extras remain eligible");
   const explicitLocked = await run(
@@ -369,8 +412,8 @@ test("changed file sizes are rejected against a fresh listing and --all skips lo
   assert.equal(all.json.result.counts.enqueued, 12);
   assert.equal(all.json.result.counts.skipped, 1);
   assert.equal(all.json.result.skipped[0].ineligibleReason, "locked");
-  const post = JSON.parse(
-    lockedHost.calls.find((call) => call.method === "POST" && call.path.endsWith("/batches")).body,
+  const post: BatchRequest = JSON.parse(
+    lockedHost.calls.find((call) => call.method === "POST" && call.path.endsWith("/batches"))!.body,
   );
   assert.ok(post.files.some((file) => file.filename.endsWith("track-13.flac")));
   assert.ok(!post.files.some((file) => file.filename.endsWith("track-4.flac")));
@@ -378,7 +421,7 @@ test("changed file sizes are rejected against a fresh listing and --all skips lo
 
 test("all mode reports skipped reasons for all-ineligible and empty current listings", async (t) => {
   const ineligibleHost = await fixture({ locked: Array.from({ length: 13 }, (_, i) => i) });
-  t.after(ineligibleHost.close);
+  t.onTestFinished(ineligibleHost.close);
   const ineligibleFolder = await discover(ineligibleHost);
   const ineligible = await run(
     ["transfer", "enqueue", ineligibleFolder.folderRef, "--all", "--yes"],
@@ -387,7 +430,11 @@ test("all mode reports skipped reasons for all-ineligible and empty current list
   assert.equal(ineligible.code, 2);
   assert.equal(ineligible.json.result.counts.selected, 0);
   assert.equal(ineligible.json.result.counts.skipped, 13);
-  assert.ok(ineligible.json.result.skipped.every((file) => file.ineligibleReason === "locked"));
+  assert.ok(
+    ineligible.json.result.skipped.every(
+      (file: { ineligibleReason: string }) => file.ineligibleReason === "locked",
+    ),
+  );
   assert.equal(
     ineligibleHost.calls.filter((call) => call.method === "POST" && call.path.endsWith("/batches"))
       .length,
@@ -395,7 +442,7 @@ test("all mode reports skipped reasons for all-ineligible and empty current list
   );
 
   const emptyHost = await fixture({ emptyListing: true });
-  t.after(emptyHost.close);
+  t.onTestFinished(emptyHost.close);
   const emptyFolder = await discover(emptyHost);
   const empty = await run(
     ["transfer", "enqueue", emptyFolder.folderRef, "--all", "--yes"],
@@ -413,7 +460,7 @@ test("all mode reports skipped reasons for all-ineligible and empty current list
 
 test("changed current membership rejects old explicit IDs and --all selects only the current listing", async (t) => {
   const host = await fixture();
-  t.after(host.close);
+  t.onTestFinished(host.close);
   const previous = await discover(host);
   host.setListingFiles(releaseFiles.slice(1));
   const stale = await run(
@@ -425,12 +472,16 @@ test("changed current membership rejects old explicit IDs and --all selects only
   const current = await run(["transfer", "enqueue", previous.folderRef, "--all", "--yes"], host);
   assert.equal(current.code, 0);
   assert.equal(current.json.result.counts.selected, 12);
-  assert.ok(current.json.result.files.every((file) => !file.path.endsWith(releaseFiles[0])));
+  assert.ok(
+    current.json.result.files.every(
+      (file: { path: string }) => !file.path.endsWith(releaseFiles[0]!),
+    ),
+  );
 });
 
 test("HTTP 500 after partial acceptance reconciles known Transfers and marks the rest uncertain", async (t) => {
   const host = await fixture({ serverFailure: true });
-  t.after(host.close);
+  t.onTestFinished(host.close);
   const folder = await discover(host);
   const result = await run(
     [
@@ -455,7 +506,7 @@ test("HTTP 500 after partial acceptance reconciles known Transfers and marks the
 
 test("timed out partial mutation reconciles known Transfers without retrying", async (t) => {
   const host = await fixture({ partial: true, delayedResponse: 250 });
-  t.after(host.close);
+  t.onTestFinished(host.close);
   const folder = await discover(host);
   const result = await run(
     [
