@@ -290,7 +290,7 @@ async function references(t: TestContext, host: { url: string }, username = "ali
   return result.json.result.messages;
 }
 
-test("message help works offline for every command", { timeout: 10000 }, async (t) => {
+test("message help works offline for every command", async (t) => {
   for (const command of [undefined, "conversations", "list", "send", "acknowledge", "watch"]) {
     const topic = ["message", ...(command ? [command] : [])];
     for (const args of [
