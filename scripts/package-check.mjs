@@ -4,8 +4,8 @@ import { copyFile, mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promise
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 const exec = promisify(execFile);
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -88,19 +88,19 @@ try {
     "node",
     "ws",
   ]);
-  assert.equal(manifest.dependencies["@effect/platform-node"], "4.1.4");
-  assert.equal(manifest.dependencies.effect, "4.1.4");
+  assert.equal(manifest.dependencies["@effect/platform-node"], "4.2.1");
+  assert.equal(manifest.dependencies.effect, "4.2.1");
   const platformManifest = JSON.parse(
     await readFile(
       join(installed, "node_modules", "@effect", "platform-node", "package.json"),
       "utf8",
     ),
   );
-  assert.equal(platformManifest.version, "4.1.4");
+  assert.equal(platformManifest.version, "4.2.1");
   const effectManifest = JSON.parse(
     await readFile(join(installed, "node_modules", "effect", "package.json"), "utf8"),
   );
-  assert.equal(effectManifest.version, "4.1.4");
+  assert.equal(effectManifest.version, "4.2.1");
   assert.deepEqual(effectManifest.dependencies ?? {}, {});
   const executable = join(prefix, "bin", "slskd");
   const env = {
