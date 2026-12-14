@@ -3,6 +3,9 @@
 A command-line client for one trusted [slskd](https://github.com/slskd/slskd) instance.
 The `slskd-cli` package provides the `slskd` command.
 
+> [!NOTE]
+> `slskd-cli` is an independent client with no affiliation with the slskd project.
+
 The CLI is **agent-first**: commands run without prompts and return JSON with stable exit codes.
 People can use the same commands directly or compose them in scripts.
 Search for files, inspect candidates, manage transfers, and exchange private messages.
