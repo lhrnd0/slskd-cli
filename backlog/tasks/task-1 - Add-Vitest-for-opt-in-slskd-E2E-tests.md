@@ -3,9 +3,9 @@ id: TASK-1
 title: Add Vitest for opt-in slskd E2E tests
 status: In Progress
 assignee:
-  - '@codex'
-created_date: '2026-12-14T18:01:19Z'
-updated_date: '2026-12-14T18:09:43Z'
+  - "@codex"
+created_date: "2026-12-14T18:01:19Z"
+updated_date: "2026-12-14T18:09:43Z"
 labels:
   - ready-for-agent
 dependencies: []
@@ -18,6 +18,7 @@ ordinal: 1000
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
+
 ## Problem Statement
 
 I can run the built CLI against HTTP fixture servers today. I want an end-to-end (E2E) test that exercises the built CLI against real slskd. I want to add further E2E cases using Vitest.
@@ -73,19 +74,24 @@ The initial smoke test gives the maintainer a pattern for the E2E cases they pla
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
+
 <!-- AC:BEGIN -->
+
 - [ ] #1 `pnpm test:e2e` builds the CLI and runs only the opt-in Vitest suite.
 - [ ] #2 The built CLI passes `check` against the local slskd test instance with Soulseek disconnected.
 - [ ] #3 Missing setup or an unavailable instance produces a bounded failure with a clear diagnostic.
 - [ ] #4 An inherited base URL or API key cannot override the test connection profile.
 - [ ] #5 `pnpm test` and `pnpm package:check` pass with Docker stopped and do not discover E2E files.
 - [ ] #6 Development docs show how to start the test instance, run E2E, and stop the instance.
+
 <!-- AC:END -->
 
 ## Implementation Plan
 
 <!-- SECTION:PLAN:BEGIN -->
+
 1. Add a typed compatibility smoke test for the local slskd test instance.
 2. Add an opt-in Vitest command and document the local test procedure.
 3. Verify real-instance success, connection profile isolation, and setup failures.
+
 <!-- SECTION:PLAN:END -->
