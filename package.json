@@ -32,6 +32,7 @@
     "lint:fix": "oxlint . --fix",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
     "test": "pnpm run build && node --test 'test/*.test.mjs' 'scripts/*.test.mjs' && vitest run --project cli-fixture --project release",
+    "test:e2e": "pnpm run build && vitest run --project e2e",
     "package:check": "pnpm run build && node scripts/package-check.mjs",
     "prepack": "pnpm run build"
   },
