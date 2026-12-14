@@ -39,10 +39,12 @@ With Docker running and `openssl` available, run these commands from the reposit
 
 ```sh
 scripts/slskd-instance/container.sh up
-pnpm build
-SLSKD_CLI_CONFIG="$PWD/.local/slskd-instance/cli.toml" node dist/cli.js check
+pnpm test:e2e
 scripts/slskd-instance/container.sh stop
 ```
+
+`pnpm test:e2e` builds the CLI and runs `slskd check` against the local test instance.
+It uses this checkout's generated connection profile. Keep `flags.no_connect` set to `true` for this test.
 
 Each checkout stores its own database, logs, and downloads in `.local/slskd-instance/app/`.
 Stop the instance in one checkout before starting it in another. Both use port `5030`.

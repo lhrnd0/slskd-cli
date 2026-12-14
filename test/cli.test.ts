@@ -4,31 +4,71 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import { test } from "vitest";
+import { cliCwd } from "./cli-target.js";
 
 const SEARCH_ID = "11111111-1111-4111-8111-111111111111";
 const TRANSFER_ID = "22222222-2222-4222-8222-222222222222";
 const PATH = "Albums\\artist\\song.flac";
 
 test("package exposes the slskd executable", () => {
-  const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url)));
+  const packageJson = JSON.parse(readFileSync(join(cliCwd, "package.json"), "utf8"));
   assert.deepEqual(packageJson.bin, { slskd: "dist/cli.js" });
 });
 
-async function fixture(options = {}) {
-  const calls = [];
-  let transfer = null;
-  let batch = null;
+interface FixtureOptions {
+  auth?: string;
+  version?: string;
+  delayVersion?: number;
+  searchId?: string;
+  startedAt?: string;
+  searches?: unknown;
+  searchStatus?: number;
+  search?: unknown;
+  delaySearchDelete?: number;
+  delayBatch?: number;
+  emptyBatch?: boolean;
+  conflictBatch?: boolean;
+}
+
+interface FixtureTransfer {
+  id: string;
+  username: string;
+  filename: string;
+  size: number;
+  state: string;
+  bytesTransferred: number;
+  exception?: string;
+}
+
+interface FixtureCall {
+  method: string | undefined;
+  path: string;
+  body: string;
+  key: string | string[] | undefined;
+}
+
+interface CliOutput {
+  code: string | number;
+  stdout: string;
+  stderr: string;
+}
+
+async function fixture(options: FixtureOptions = {}) {
+  const calls: FixtureCall[] = [];
+  let transfer: FixtureTransfer | null = null;
+  let batch: { id: string; transfers: FixtureTransfer[] } | null = null;
   let searchDeleted = false;
   const startedAt = options.startedAt ?? new Date().toISOString();
   const searchId = options.searchId ?? SEARCH_ID;
   const server = createServer(async (req, res) => {
-    const chunks = [];
+    const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk);
     const body = Buffer.concat(chunks).toString();
-    const path = new URL(req.url, "http://localhost").pathname;
-    calls.push({ method: req.method, path: req.url, body, key: req.headers["x-api-key"] });
-    const send = (status, value) => {
+    const requestUrl = req.url ?? "/";
+    const path = new URL(requestUrl, "http://localhost").pathname;
+    calls.push({ method: req.method, path: requestUrl, body, key: req.headers["x-api-key"] });
+    const send = (status: number, value?: unknown) => {
       res.writeHead(status, { "content-type": "application/json" });
       res.end(value === undefined ? "" : JSON.stringify(value));
     };
@@ -75,7 +115,7 @@ async function fixture(options = {}) {
     if (path === "/api/v0/transfers/downloads/batches" && req.method === "POST") {
       if (options.delayBatch)
         await new Promise((resolve) => setTimeout(resolve, options.delayBatch));
-      const payload = JSON.parse(body);
+      const payload: { id: string } = JSON.parse(body);
       transfer = {
         id: TRANSFER_ID,
         username: "alice",
@@ -97,7 +137,7 @@ async function fixture(options = {}) {
       return transfer ? send(200, transfer) : send(404, {});
     if (transferRoute && req.method === "DELETE") {
       if (!transfer) return send(404, {});
-      if (req.url.includes("remove=true")) transfer = null;
+      if (requestUrl.includes("remove=true")) transfer = null;
       else transfer.state = "Cancelled";
       return send(204);
     }
@@ -105,27 +145,34 @@ async function fixture(options = {}) {
       return send(204);
     send(404, {});
   });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
   return {
-    url: `http://127.0.0.1:${server.address().port}`,
+    url: `http://127.0.0.1:${address.port}`,
     calls,
-    setTransfer(value) {
+    setTransfer(value: FixtureTransfer) {
       transfer = value;
     },
     close: () => {
       server.closeAllConnections();
-      return new Promise((resolve) => server.close(resolve));
+      return new Promise<void>((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      );
     },
   };
 }
 
-function rawCli(args, env = {}) {
-  return new Promise((resolve, reject) => {
+function rawCli(args: string[], env: NodeJS.ProcessEnv = {}) {
+  return new Promise<CliOutput>((resolve, reject) => {
     execFile(
       process.execPath,
       ["dist/cli.js", ...args],
       {
-        cwd: new URL("..", import.meta.url),
+        cwd: cliCwd,
         env: {
           ...process.env,
           SLSKD_CLI_CONFIG: "/nonexistent/slskd-cli-test.toml",
@@ -143,7 +190,7 @@ function rawCli(args, env = {}) {
   });
 }
 
-async function cli(args, env = {}) {
+async function cli(args: string[], env: NodeJS.ProcessEnv = {}) {
   const result = await rawCli(args, env);
   return { code: result.code, json: JSON.parse(result.stdout), stderr: result.stderr };
 }
@@ -218,7 +265,7 @@ test("packaged command completes and resumes a selected Workflow", async () => {
     assert.equal(created.json.result.searchId, SEARCH_ID);
     assert.equal("expiresAt" in created.json.result, false);
     const searchPayload = JSON.parse(
-      host.calls.find((c) => c.method === "POST" && c.path === "/api/v0/searches").body,
+      host.calls.find((c) => c.method === "POST" && c.path === "/api/v0/searches")!.body,
     );
     assert.equal(searchPayload.searchText, "  exact  query  ");
     assert.equal(searchPayload.searchTimeout, 60000);
@@ -256,7 +303,7 @@ test("packaged command completes and resumes a selected Workflow", async () => {
     assert.equal(enqueued.code, 0);
     assert.equal(enqueued.json.result.transfer.id, TRANSFER_ID);
     const payload = JSON.parse(
-      host.calls.find((c) => c.path === "/api/v0/transfers/downloads/batches").body,
+      host.calls.find((c) => c.path === "/api/v0/transfers/downloads/batches")!.body,
     );
     assert.deepEqual(payload.files, [{ filename: PATH, size: 1234 }]);
     assert.equal(payload.searchId, SEARCH_ID);
@@ -301,7 +348,7 @@ test("connection profile precedence, authentication, and redaction", async () =>
     });
     assert.equal(run.code, 0);
     assert.equal(run.json.result.apiKeyRole, "unverified");
-    assert.equal(host.calls[0].key, "flag-secret");
+    assert.equal(host.calls[0]?.key, "flag-secret");
     assert.equal(JSON.stringify(run.json).includes("flag-secret"), false);
     const rejected = await cli(["check", "--base-url", host.url, "--api-key", "bad-secret"], {
       SLSKD_CLI_CONFIG: config,
@@ -679,7 +726,7 @@ test("a listed completed Search can be inspected and enqueued with its slskd UUI
     assert.equal(enqueued.code, 0);
     assert.equal(enqueued.json.result.searchId, searchId);
     const payload = JSON.parse(
-      host.calls.find((call) => call.path === "/api/v0/transfers/downloads/batches").body,
+      host.calls.find((call) => call.path === "/api/v0/transfers/downloads/batches")!.body,
     );
     assert.equal(payload.searchId, searchId);
   } finally {
@@ -692,7 +739,7 @@ test("slskd controls missing and expired Searches before enqueue", async () => {
     [{ searchStatus: 404, search: {} }, "MISSING_SEARCH"],
     [{ search: { id: SEARCH_ID, state: "Expired" } }, "EXPIRED_SEARCH"],
     [{ search: { id: TRANSFER_ID } }, "REMOTE"],
-  ]) {
+  ] as const) {
     const host = await fixture(options);
     try {
       const env = { SLSKD_BASE_URL: host.url, SLSKD_API_KEY: "secret" };
@@ -742,7 +789,7 @@ test("canonical Search GUIDs work across API keys and UUID casing", async () => 
     assert.equal(enqueued.code, 0);
     assert.equal(enqueued.json.result.searchId, searchId);
     const payload = JSON.parse(
-      host.calls.find((call) => call.path === "/api/v0/transfers/downloads/batches").body,
+      host.calls.find((call) => call.path === "/api/v0/transfers/downloads/batches")!.body,
     );
     assert.equal(payload.searchId, searchId);
   } finally {
