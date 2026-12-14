@@ -29,7 +29,7 @@ See [connection profile](../reference/configuration.md) before running operation
 
 ## Local slskd test instance
 
-On first startup, `container.sh` creates `.local/slskd-instance/` and writes `slskd.yml` and `cli.toml` there.
+On first startup, `pnpm slskd:container up` creates `.local/slskd-instance/` and writes `slskd.yml` and `cli.toml` there.
 It generates a shared ReadWrite API key, a web password, and a Soulseek username and password.
 Git ignores these files. Subsequent starts reuse the local configuration.
 Soulseek stays disconnected by default.
@@ -38,9 +38,9 @@ The web UI and API listen on `127.0.0.1:5030`.
 With Docker running and `openssl` available, run these commands from the repository root:
 
 ```sh
-scripts/slskd-instance/container.sh up
+pnpm slskd:container up
 pnpm test:e2e
-scripts/slskd-instance/container.sh stop
+pnpm slskd:container stop
 ```
 
 `pnpm test:e2e` builds the CLI and runs `slskd check` against the local test instance.
@@ -50,7 +50,7 @@ Each checkout stores its own database, logs, and downloads in `.local/slskd-inst
 Stop the instance in one checkout before starting it in another. Both use port `5030`.
 
 For live tests, set `flags.no_connect` to `false` in `.local/slskd-instance/slskd.yml`.
-Run `container.sh stop` and `container.sh up` to apply the changes.
+Run `pnpm slskd:container stop` and then `pnpm slskd:container up` to apply the changes.
 
 ## Checks
 

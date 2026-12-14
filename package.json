@@ -33,6 +33,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
     "test": "pnpm run build && vitest run --project cli-fixture --project release",
     "test:e2e": "pnpm run build && vitest run --config vitest.e2e.config.ts",
+    "slskd:container": "scripts/slskd-instance/container.sh",
+    "slskd:up": "pnpm run slskd:container up",
+    "slskd:stop": "pnpm run slskd:container stop",
     "package:check": "pnpm run build && node scripts/package-check.mjs",
     "prepack": "pnpm run build"
   },

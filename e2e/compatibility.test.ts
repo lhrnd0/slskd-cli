@@ -8,7 +8,7 @@ import { expect, test } from "vitest";
 const exec = promisify(execFile);
 const repo = new URL("../", import.meta.url);
 const profile = fileURLToPath(new URL(".local/slskd-instance/cli.toml", repo));
-const startInstance = "Run scripts/slskd-instance/container.sh up from this checkout.";
+const startInstance = "Run pnpm slskd:container up from this checkout.";
 
 test("check reports a compatible local slskd test instance", { timeout: 10_000 }, async () => {
   let baseUrl: unknown;
