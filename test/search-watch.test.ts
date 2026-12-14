@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { createServer, type ServerResponse } from "node:http";
 import { test, type TestContext } from "vitest";
 import { cliCwd } from "./cli-target.js";
+import { deferred } from "./deferred.js";
 
 const SEARCH_ID = "11111111-1111-4111-8111-111111111111";
 const CANDIDATE_ONE = {
@@ -55,16 +56,6 @@ type SearchFixtureOptions = {
   searchHttpStatus?: number;
   autoResponses?: SearchSnapshot[];
 };
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((done, fail) => {
-    resolve = done;
-    reject = fail;
-  });
-  return { promise, resolve, reject };
-}
 
 function streamingCli(t: TestContext, args: string[], env: NodeJS.ProcessEnv = {}) {
   const child = spawn(process.execPath, ["dist/cli.js", ...args], {

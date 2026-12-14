@@ -44,10 +44,33 @@ interface FixtureOptions {
   delayedResponse?: number;
 }
 
-function run(args: string[], env: { url: string }) {
+interface FolderEnqueueResult {
+  counts: {
+    selected: number;
+    existing: number;
+    enqueued: number;
+    failed: number;
+    uncertain: number;
+    skipped: number;
+  };
+  files: { path: string; outcome: string; transfer?: { id: string } }[];
+  skipped: { ineligibleReason: string }[];
+}
+
+interface FolderListing {
+  folderRef: string;
+  files: { fileId: string; eligible: boolean }[];
+}
+
+interface CliEnvelope<Result> {
+  result?: Result;
+  error?: { code: string };
+}
+
+function run<Result = FolderEnqueueResult>(args: string[], env: { url: string }) {
   return new Promise<{
     code: string | number;
-    json: ReturnType<typeof JSON.parse>;
+    json: CliEnvelope<Result> | null;
     stderr: string;
   }>((resolve) =>
     execFile(
@@ -64,7 +87,7 @@ function run(args: string[], env: { url: string }) {
         timeout: 5000,
       },
       (error, stdout, stderr) => {
-        let json: ReturnType<typeof JSON.parse>;
+        let json: CliEnvelope<Result> | null;
         try {
           json = JSON.parse(stdout);
         } catch {
@@ -197,22 +220,19 @@ async function fixture(options: FixtureOptions = {}) {
 }
 
 async function discover(host: { url: string }) {
-  const candidates = await run(
+  const candidates = await run<{ candidates: { candidateId: string }[] }>(
     ["search", "candidates", "11111111-1111-4111-8111-111111111111"],
     host,
   );
   assert.equal(candidates.code, 0, candidates.stderr);
-  const output = await run(
-    [
-      "search",
-      "folder",
-      "11111111-1111-4111-8111-111111111111",
-      candidates.json.result.candidates[0].candidateId,
-      "--yes",
-    ],
+  const candidateId = candidates.json?.result?.candidates[0]?.candidateId;
+  assert.ok(candidateId);
+  const output = await run<FolderListing>(
+    ["search", "folder", "11111111-1111-4111-8111-111111111111", candidateId, "--yes"],
     host,
   );
   assert.equal(output.code, 0, output.stderr);
+  assert.ok(output.json?.result);
   return output.json.result;
 }
 
@@ -222,19 +242,17 @@ test("packaged CLI enqueues all 13 fresh immediate-folder files and repeat resol
   const folder = await discover(host);
   const enqueued = await run(["transfer", "enqueue", folder.folderRef, "--all", "--yes"], host);
   assert.equal(enqueued.code, 0, enqueued.stderr);
-  assert.equal(enqueued.json.result.counts.enqueued, 13);
-  assert.equal(enqueued.json.result.files.length, 13);
-  assert.ok(
-    enqueued.json.result.files.every((file: { transfer?: { id: string } }) => file.transfer?.id),
-  );
-  const payload = JSON.parse(
+  assert.equal(enqueued.json?.result?.counts.enqueued, 13);
+  assert.equal(enqueued.json?.result?.files.length, 13);
+  assert.ok(enqueued.json?.result?.files.every((file) => file.transfer?.id));
+  const payload: BatchRequest = JSON.parse(
     host.calls.find((call) => call.method === "POST" && call.path.endsWith("/batches"))!.body,
   );
   assert.equal(payload.files.length, 13);
   assert.equal("searchId" in payload, false);
   const repeated = await run(["transfer", "enqueue", folder.folderRef, "--all", "--yes"], host);
   assert.equal(repeated.code, 0);
-  assert.equal(repeated.json.result.counts.existing, 13);
+  assert.equal(repeated.json?.result?.counts.existing, 13);
   assert.equal(
     host.calls.filter((call) => call.method === "POST" && call.path.endsWith("/batches")).length,
     1,
@@ -245,15 +263,15 @@ test("packaged CLI requires acknowledgement and rejects stale IDs and conflictin
   const host = await fixture();
   t.onTestFinished(host.close);
   const folder = await discover(host);
-  const noAck = await run(["transfer", "enqueue", folder.folderRef, folder.files[0].fileId], host);
-  assert.equal(noAck.json.error.code, "ACKNOWLEDGEMENT_REQUIRED");
+  const noAck = await run(["transfer", "enqueue", folder.folderRef, folder.files[0]!.fileId], host);
+  assert.equal(noAck.json?.error?.code, "ACKNOWLEDGEMENT_REQUIRED");
   const stale = await run(["transfer", "enqueue", folder.folderRef, "file_stale", "--yes"], host);
-  assert.equal(stale.json.error.code, "INVALID_INPUT");
+  assert.equal(stale.json?.error?.code, "INVALID_INPUT");
   const conflict = await run(
-    ["transfer", "enqueue", folder.folderRef, folder.files[0].fileId, "--all", "--yes"],
+    ["transfer", "enqueue", folder.folderRef, folder.files[0]!.fileId, "--all", "--yes"],
     host,
   );
-  assert.equal(conflict.json.error.code, "INVALID_INPUT");
+  assert.equal(conflict.json?.error?.code, "INVALID_INPUT");
   assert.equal(
     host.calls.filter((call) => call.method === "POST" && call.path.endsWith("/batches")).length,
     0,
@@ -272,17 +290,17 @@ test("explicit selections deduplicate, preserve existing Transfers, and have ord
   t.onTestFinished(first.close);
   const folder = await discover(first);
   const selected = [
-    folder.files[2].fileId,
-    folder.files[0].fileId,
-    folder.files[2].fileId,
-    folder.files[1].fileId,
+    folder.files[2]!.fileId,
+    folder.files[0]!.fileId,
+    folder.files[2]!.fileId,
+    folder.files[1]!.fileId,
   ];
   const result = await run(["transfer", "enqueue", folder.folderRef, ...selected, "--yes"], first);
   assert.equal(result.code, 0);
-  assert.equal(result.json.result.counts.selected, 3);
-  assert.equal(result.json.result.counts.existing, 1);
-  assert.equal(result.json.result.counts.enqueued, 2);
-  const firstBatch = JSON.parse(
+  assert.equal(result.json?.result?.counts.selected, 3);
+  assert.equal(result.json?.result?.counts.existing, 1);
+  assert.equal(result.json?.result?.counts.enqueued, 2);
+  const firstBatch: BatchRequest = JSON.parse(
     first.calls.find((call) => call.path.endsWith("/batches") && call.method === "POST")!.body,
   );
   assert.equal(firstBatch.files.length, 2);
@@ -295,14 +313,14 @@ test("explicit selections deduplicate, preserve existing Transfers, and have ord
       "transfer",
       "enqueue",
       secondFolder.folderRef,
-      secondFolder.files[1].fileId,
-      secondFolder.files[2].fileId,
+      secondFolder.files[1]!.fileId,
+      secondFolder.files[2]!.fileId,
       "--yes",
     ],
     second,
   );
   assert.equal(reordered.code, 0);
-  const secondBatch = JSON.parse(
+  const secondBatch: BatchRequest = JSON.parse(
     second.calls.find((call) => call.path.endsWith("/batches") && call.method === "POST")!.body,
   );
   assert.equal(firstBatch.id, secondBatch.id);
@@ -317,16 +335,16 @@ test("partial batch failures retain successful Transfer IDs and ambiguous POST i
       "transfer",
       "enqueue",
       folder.folderRef,
-      folder.files[0].fileId,
-      folder.files[1].fileId,
+      folder.files[0]!.fileId,
+      folder.files[1]!.fileId,
       "--yes",
     ],
     host,
   );
   assert.equal(partial.code, 7);
-  assert.equal(partial.json.result.counts.enqueued, 1);
-  assert.equal(partial.json.result.counts.failed, 1);
-  assert.ok(partial.json.result.files[0].transfer.id);
+  assert.equal(partial.json?.result?.counts.enqueued, 1);
+  assert.equal(partial.json?.result?.counts.failed, 1);
+  assert.ok(partial.json?.result?.files[0]?.transfer?.id);
   assert.equal(
     host.calls.filter((call) => call.method === "POST" && call.path.endsWith("/batches")).length,
     1,
@@ -336,11 +354,11 @@ test("partial batch failures retain successful Transfer IDs and ambiguous POST i
   t.onTestFinished(uncertainHost.close);
   const uncertainFolder = await discover(uncertainHost);
   const uncertain = await run(
-    ["transfer", "enqueue", uncertainFolder.folderRef, uncertainFolder.files[0].fileId, "--yes"],
+    ["transfer", "enqueue", uncertainFolder.folderRef, uncertainFolder.files[0]!.fileId, "--yes"],
     uncertainHost,
   );
   assert.equal(uncertain.code, 9);
-  assert.equal(uncertain.json.result.files[0].outcome, "uncertain");
+  assert.equal(uncertain.json?.result?.files[0]?.outcome, "uncertain");
   assert.equal(
     uncertainHost.calls.filter((call) => call.method === "POST" && call.path.endsWith("/batches"))
       .length,
@@ -353,11 +371,11 @@ test("409 batch conflict reconciles by batch identity and authentication keeps e
   t.onTestFinished(conflictHost.close);
   const folder = await discover(conflictHost);
   const conflict = await run(
-    ["transfer", "enqueue", folder.folderRef, folder.files[0].fileId, "--yes"],
+    ["transfer", "enqueue", folder.folderRef, folder.files[0]!.fileId, "--yes"],
     conflictHost,
   );
   assert.equal(conflict.code, 0);
-  assert.equal(conflict.json.result.files[0].outcome, "enqueued");
+  assert.equal(conflict.json?.result?.files[0]?.outcome, "enqueued");
   assert.equal(
     conflictHost.calls.filter((call) => call.method === "POST" && call.path.endsWith("/batches"))
       .length,
@@ -373,11 +391,11 @@ test("409 batch conflict reconciles by batch identity and authentication keeps e
   t.onTestFinished(authHost.close);
   const authFolder = await discover(authHost);
   const auth = await run(
-    ["transfer", "enqueue", authFolder.folderRef, authFolder.files[0].fileId, "--yes"],
+    ["transfer", "enqueue", authFolder.folderRef, authFolder.files[0]!.fileId, "--yes"],
     authHost,
   );
   assert.equal(auth.code, 4);
-  assert.equal(auth.json.error.code, "AUTHENTICATION");
+  assert.equal(auth.json?.error?.code, "AUTHENTICATION");
 });
 
 test("changed file sizes are rejected against a fresh listing and --all skips locked files", async (t) => {
@@ -386,11 +404,11 @@ test("changed file sizes are rejected against a fresh listing and --all skips lo
   const previous = await discover(changedHost);
   changedHost.setChanged();
   const stale = await run(
-    ["transfer", "enqueue", previous.folderRef, previous.files[0].fileId, "--yes"],
+    ["transfer", "enqueue", previous.folderRef, previous.files[0]!.fileId, "--yes"],
     changedHost,
   );
   assert.equal(stale.code, 2);
-  assert.equal(stale.json.error.code, "INVALID_INPUT");
+  assert.equal(stale.json?.error?.code, "INVALID_INPUT");
   assert.equal(
     changedHost.calls.filter((call) => call.method === "POST" && call.path.endsWith("/batches"))
       .length,
@@ -400,18 +418,18 @@ test("changed file sizes are rejected against a fresh listing and --all skips lo
   const lockedHost = await fixture({ locked: [3], extensions: { 12: "jpg" } });
   t.onTestFinished(lockedHost.close);
   const folder = await discover(lockedHost);
-  assert.equal(folder.files[12].eligible, true, "non-audio extras remain eligible");
+  assert.equal(folder.files[12]?.eligible, true, "non-audio extras remain eligible");
   const explicitLocked = await run(
-    ["transfer", "enqueue", folder.folderRef, folder.files[3].fileId, "--yes"],
+    ["transfer", "enqueue", folder.folderRef, folder.files[3]!.fileId, "--yes"],
     lockedHost,
   );
   assert.equal(explicitLocked.code, 2);
-  assert.equal(explicitLocked.json.error.code, "INVALID_INPUT");
+  assert.equal(explicitLocked.json?.error?.code, "INVALID_INPUT");
   const all = await run(["transfer", "enqueue", folder.folderRef, "--all", "--yes"], lockedHost);
   assert.equal(all.code, 0);
-  assert.equal(all.json.result.counts.enqueued, 12);
-  assert.equal(all.json.result.counts.skipped, 1);
-  assert.equal(all.json.result.skipped[0].ineligibleReason, "locked");
+  assert.equal(all.json?.result?.counts.enqueued, 12);
+  assert.equal(all.json?.result?.counts.skipped, 1);
+  assert.equal(all.json?.result?.skipped[0]?.ineligibleReason, "locked");
   const post: BatchRequest = JSON.parse(
     lockedHost.calls.find((call) => call.method === "POST" && call.path.endsWith("/batches"))!.body,
   );
@@ -428,13 +446,9 @@ test("all mode reports skipped reasons for all-ineligible and empty current list
     ineligibleHost,
   );
   assert.equal(ineligible.code, 2);
-  assert.equal(ineligible.json.result.counts.selected, 0);
-  assert.equal(ineligible.json.result.counts.skipped, 13);
-  assert.ok(
-    ineligible.json.result.skipped.every(
-      (file: { ineligibleReason: string }) => file.ineligibleReason === "locked",
-    ),
-  );
+  assert.equal(ineligible.json?.result?.counts.selected, 0);
+  assert.equal(ineligible.json?.result?.counts.skipped, 13);
+  assert.ok(ineligible.json?.result?.skipped.every((file) => file.ineligibleReason === "locked"));
   assert.equal(
     ineligibleHost.calls.filter((call) => call.method === "POST" && call.path.endsWith("/batches"))
       .length,
@@ -449,8 +463,8 @@ test("all mode reports skipped reasons for all-ineligible and empty current list
     emptyHost,
   );
   assert.equal(empty.code, 2);
-  assert.equal(empty.json.result.counts.selected, 0);
-  assert.equal(empty.json.result.counts.skipped, 0);
+  assert.equal(empty.json?.result?.counts.selected, 0);
+  assert.equal(empty.json?.result?.counts.skipped, 0);
   assert.equal(
     emptyHost.calls.filter((call) => call.method === "POST" && call.path.endsWith("/batches"))
       .length,
@@ -464,19 +478,15 @@ test("changed current membership rejects old explicit IDs and --all selects only
   const previous = await discover(host);
   host.setListingFiles(releaseFiles.slice(1));
   const stale = await run(
-    ["transfer", "enqueue", previous.folderRef, previous.files[0].fileId, "--yes"],
+    ["transfer", "enqueue", previous.folderRef, previous.files[0]!.fileId, "--yes"],
     host,
   );
   assert.equal(stale.code, 2);
-  assert.equal(stale.json.error.code, "INVALID_INPUT");
+  assert.equal(stale.json?.error?.code, "INVALID_INPUT");
   const current = await run(["transfer", "enqueue", previous.folderRef, "--all", "--yes"], host);
   assert.equal(current.code, 0);
-  assert.equal(current.json.result.counts.selected, 12);
-  assert.ok(
-    current.json.result.files.every(
-      (file: { path: string }) => !file.path.endsWith(releaseFiles[0]!),
-    ),
-  );
+  assert.equal(current.json?.result?.counts.selected, 12);
+  assert.ok(current.json?.result?.files.every((file) => !file.path.endsWith(releaseFiles[0]!)));
 });
 
 test("HTTP 500 after partial acceptance reconciles known Transfers and marks the rest uncertain", async (t) => {
@@ -488,16 +498,16 @@ test("HTTP 500 after partial acceptance reconciles known Transfers and marks the
       "transfer",
       "enqueue",
       folder.folderRef,
-      folder.files[0].fileId,
-      folder.files[1].fileId,
+      folder.files[0]!.fileId,
+      folder.files[1]!.fileId,
       "--yes",
     ],
     host,
   );
   assert.equal(result.code, 9);
-  assert.equal(result.json.result.counts.enqueued, 1);
-  assert.equal(result.json.result.counts.uncertain, 1);
-  assert.ok(result.json.result.files[0].transfer.id);
+  assert.equal(result.json?.result?.counts.enqueued, 1);
+  assert.equal(result.json?.result?.counts.uncertain, 1);
+  assert.ok(result.json?.result?.files[0]?.transfer?.id);
   assert.equal(
     host.calls.filter((call) => call.method === "POST" && call.path.endsWith("/batches")).length,
     1,
@@ -513,8 +523,8 @@ test("timed out partial mutation reconciles known Transfers without retrying", a
       "transfer",
       "enqueue",
       folder.folderRef,
-      folder.files[0].fileId,
-      folder.files[1].fileId,
+      folder.files[0]!.fileId,
+      folder.files[1]!.fileId,
       "--yes",
       "--timeout-ms",
       "100",
@@ -522,9 +532,9 @@ test("timed out partial mutation reconciles known Transfers without retrying", a
     host,
   );
   assert.equal(result.code, 9);
-  assert.equal(result.json.result.counts.enqueued, 1);
-  assert.equal(result.json.result.counts.uncertain, 1);
-  assert.ok(result.json.result.files[0].transfer.id);
+  assert.equal(result.json?.result?.counts.enqueued, 1);
+  assert.equal(result.json?.result?.counts.uncertain, 1);
+  assert.ok(result.json?.result?.files[0]?.transfer?.id);
   assert.equal(
     host.calls.filter((call) => call.method === "POST" && call.path.endsWith("/batches")).length,
     1,

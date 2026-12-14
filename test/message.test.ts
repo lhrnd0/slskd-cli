@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { createServer, type ServerResponse } from "node:http";
 import { test, type TestContext } from "vitest";
 import { cliCwd } from "./cli-target.js";
+import { deferred } from "./deferred.js";
 
 type FixtureMessage = {
   id: number;
@@ -70,16 +71,6 @@ const message = (id: number, extra: Partial<FixtureMessage> = {}): FixtureMessag
   wasReplayed: false,
   ...extra,
 });
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((done, fail) => {
-    resolve = done;
-    reject = fail;
-  });
-  return { promise, resolve, reject };
-}
 
 function startCli<Result = WatchEvent>(
   t: TestContext,

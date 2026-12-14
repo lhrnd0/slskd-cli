@@ -14,12 +14,7 @@ export default defineConfig({
         test: {
           name: "release",
           include: ["scripts/**/*.test.ts"],
-        },
-      },
-      {
-        test: {
-          name: "e2e",
-          include: ["e2e/**/*.test.ts"],
+          testTimeout: 30_000,
         },
       },
     ],

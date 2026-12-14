@@ -21,8 +21,8 @@ test("check reports a compatible local slskd test instance", { timeout: 10_000 }
     throw new Error(`Could not read the local slskd test connection profile. ${startInstance}`);
   }
   const endpoint = typeof baseUrl === "string" ? URL.parse(baseUrl) : null;
-  if (!endpoint?.port || endpoint.href !== `http://127.0.0.1:${endpoint.port}/`) {
-    throw new Error("The slskd E2E connection profile must use HTTP on 127.0.0.1 with a port.");
+  if (endpoint?.href !== "http://127.0.0.1:5030/") {
+    throw new Error("The slskd E2E connection profile must use http://127.0.0.1:5030.");
   }
 
   const env: NodeJS.ProcessEnv = { ...process.env, SLSKD_CLI_CONFIG: profile };
