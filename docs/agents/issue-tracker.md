@@ -2,7 +2,7 @@
 
 Issues, specs, plans, tasks, and follow-up work live in Backlog.md under `backlog/`.
 Share the backlog through normal Git commits and pushes.
-Use `npx --yes backlog.md@1.57.4` in place of `backlog` if the CLI is unavailable.
+Use `pnpx --yes backlog.md@1.57.4` in place of `backlog` if the CLI is unavailable.
 
 Run `backlog instructions overview` before working with tasks.
 At session start or after compaction, use `backlog task list --plain`.
