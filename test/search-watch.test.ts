@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createServer } from "node:http";
-import test from "node:test";
+import { createServer, type ServerResponse } from "node:http";
+import { test, type TestContext } from "vitest";
+import { cliCwd } from "./cli-target.js";
 
 const SEARCH_ID = "11111111-1111-4111-8111-111111111111";
 const CANDIDATE_ONE = {
@@ -17,19 +18,57 @@ const CANDIDATE_TWO = {
   files: [{ filename: "Albums\\artist\\second.flac", size: 5678, extension: "flac" }],
 };
 
-function deferred() {
-  let resolve;
-  let reject;
-  const promise = new Promise((done, fail) => {
+type SearchRecord = {
+  ok: boolean;
+  result?: {
+    event?: string;
+    searchId: string;
+    candidate?: { username: string; candidateId: string };
+    candidates?: unknown[];
+  };
+  searchId?: string;
+  error?: { code: string };
+};
+
+type SearchRequest = {
+  method: string | undefined;
+  path: string;
+  res: ServerResponse;
+  matched?: boolean;
+};
+
+type SearchSnapshot =
+  | (typeof CANDIDATE_ONE)[]
+  | { httpStatus?: number; body?: unknown; streamBody?: false }
+  | {
+      streamBody: true;
+      bodyGate: ReturnType<typeof deferred<void>>;
+      bodyStarted: ReturnType<typeof deferred<void>>;
+    };
+
+type ResponseGate = ReturnType<typeof deferred<SearchSnapshot>>;
+
+type SearchFixtureOptions = {
+  auth?: string;
+  version?: string;
+  searchState?: string;
+  searchHttpStatus?: number;
+  autoResponses?: SearchSnapshot[];
+};
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
     resolve = done;
     reject = fail;
   });
   return { promise, resolve, reject };
 }
 
-function streamingCli(args, env = {}) {
+function streamingCli(t: TestContext, args: string[], env: NodeJS.ProcessEnv = {}) {
   const child = spawn(process.execPath, ["dist/cli.js", ...args], {
-    cwd: new URL("..", import.meta.url),
+    cwd: cliCwd,
     env: {
       ...process.env,
       SLSKD_CLI_CONFIG: "/nonexistent/slskd-cli-watch-test.toml",
@@ -39,16 +78,23 @@ function streamingCli(args, env = {}) {
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
-  const records = [];
-  const recordsSeen = [];
-  const waiters = [];
-  const closed = deferred();
+  const records: SearchRecord[] = [];
+  const recordsSeen: SearchRecord[] = [];
+  const waiters: ReturnType<typeof deferred<SearchRecord>>[] = [];
+  const closed = deferred<{
+    code: number | null;
+    signal: NodeJS.Signals | null;
+    stderr: string;
+    remaining: string;
+  }>();
   let buffer = "";
   let stderr = "";
   let stdoutClosed = false;
 
   const dispatch = () => {
-    while (waiters.length > 0 && records.length > 0) waiters.shift().resolve(records.shift());
+    while (waiters.length > 0 && records.length > 0) {
+      waiters.shift()?.resolve(records.shift()!);
+    }
   };
   child.stdout.setEncoding("utf8");
   child.stdout.on("data", (chunk) => {
@@ -59,7 +105,7 @@ function streamingCli(args, env = {}) {
       const line = buffer.slice(0, newline);
       buffer = buffer.slice(newline + 1);
       if (line.length > 0) {
-        const record = JSON.parse(line);
+        const record = JSON.parse(line) as SearchRecord;
         records.push(record);
         recordsSeen.push(record);
       }
@@ -87,6 +133,11 @@ function streamingCli(args, env = {}) {
     for (const waiter of waiters.splice(0)) waiter.reject(error);
   });
 
+  t.onTestFinished(async () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    await closed.promise;
+  });
+
   return {
     child,
     get alive() {
@@ -97,56 +148,56 @@ function streamingCli(args, env = {}) {
     },
     recordsSeen,
     // Lifecycle tests consume non-progress records; progress tests opt into the full stream.
-    async nextRecord(includeProgress = false) {
+    async nextRecord(includeProgress = false): Promise<SearchRecord> {
       const record = await this.nextRawRecord();
       if (!includeProgress && record.result?.event === "progress") return this.nextRecord();
       return record;
     },
-    nextRawRecord() {
-      if (records.length > 0) return Promise.resolve(records.shift());
+    nextRawRecord(): Promise<SearchRecord> {
+      const record = records.shift();
+      if (record) return Promise.resolve(record);
       if (!this.alive) return Promise.reject(new Error("CLI exited before another NDJSON record"));
-      const waiter = deferred();
+      const waiter = deferred<SearchRecord>();
       waiters.push(waiter);
       return waiter.promise;
     },
     closed: closed.promise,
-    stop() {
-      if (this.alive) child.kill("SIGKILL");
-      return closed.promise;
-    },
     closeStdout() {
       child.stdout.destroy();
     },
   };
 }
 
-async function watchFixture(options = {}) {
-  const requests = [];
-  const requestWaiters = [];
-  const heldResponses = [];
-  const responseWaiters = [];
-  const allResponseGates = new Set();
-  const bodyGates = [];
+async function watchFixture(t: TestContext, options: SearchFixtureOptions = {}) {
+  const requests: SearchRequest[] = [];
+  const requestWaiters: {
+    matches: (request: SearchRequest) => boolean;
+    resolve: (request: SearchRequest) => void;
+  }[] = [];
+  const heldResponses: ResponseGate[] = [];
+  const responseWaiters: ReturnType<typeof deferred<ResponseGate>>[] = [];
+  const allResponseGates = new Set<ResponseGate>();
+  const bodyGates: ReturnType<typeof deferred<void>>[] = [];
   let searchState = options.searchState ?? "InProgress";
   let automaticSnapshot = 0;
-  let searchProgress = {};
+  let searchProgress: { responseCount?: number; fileCount?: number; lockedFileCount?: number } = {};
   const server = createServer(async (req, res) => {
     for await (const _chunk of req) {
       // Consume the request body so the connection is ready for its response.
     }
-    const url = new URL(req.url, "http://localhost");
+    const url = new URL(req.url ?? "/", "http://localhost");
     const request = { method: req.method, path: url.pathname, res };
     requests.push(request);
     for (let index = 0; index < requestWaiters.length; index += 1) {
       const waiter = requestWaiters[index];
-      if (waiter.matches(request)) {
+      if (waiter?.matches(request)) {
         requestWaiters.splice(index, 1);
         waiter.resolve(request);
         break;
       }
     }
 
-    const send = (status, value) => {
+    const send = (status: number, value: unknown) => {
       if (res.destroyed) return;
       res.writeHead(status, { "content-type": "application/json" });
       res.end(value === undefined ? "" : JSON.stringify(value));
@@ -165,31 +216,44 @@ async function watchFixture(options = {}) {
         automaticSnapshot += 1;
         return send(200, snapshot);
       }
-      const gate = deferred();
+      const gate = deferred<SearchSnapshot>();
       allResponseGates.add(gate);
-      if (responseWaiters.length > 0) responseWaiters.shift().resolve(gate);
+      const waiter = responseWaiters.shift();
+      if (waiter) waiter.resolve(gate);
       else heldResponses.push(gate);
       const snapshot = await gate.promise;
       allResponseGates.delete(gate);
-      if (snapshot?.httpStatus) return send(snapshot.httpStatus, snapshot.body ?? {});
-      if (snapshot?.streamBody) {
+      if (Array.isArray(snapshot)) return send(200, snapshot);
+      if (snapshot.streamBody) {
         res.writeHead(200, { "content-type": "application/json" });
-        const partialWritten = deferred();
+        const partialWritten = deferred<void>();
         res.write("[", () => partialWritten.resolve());
         await partialWritten.promise;
         snapshot.bodyStarted.resolve();
         await snapshot.bodyGate.promise;
         return res.end("]");
       }
+      if (snapshot.httpStatus) return send(snapshot.httpStatus, snapshot.body ?? {});
       return send(200, snapshot);
     }
     return send(404, {});
   });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+  t.onTestFinished(async () => {
+    for (const gate of allResponseGates) gate.resolve([]);
+    for (const gate of bodyGates) gate.resolve();
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  });
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
 
   return {
-    url: `http://127.0.0.1:${server.address().port}`,
-    waitForRequest(method, path) {
+    url: `http://127.0.0.1:${address.port}`,
+    waitForRequest(method: string, path: string) {
       const existing = requests.find(
         (item) => item.method === method && item.path === path && !item.matched,
       );
@@ -197,10 +261,10 @@ async function watchFixture(options = {}) {
         existing.matched = true;
         return Promise.resolve(existing);
       }
-      const barrier = deferred();
+      const barrier = deferred<SearchRequest>();
       const waiter = {
-        matches: (item) => item.method === method && item.path === path,
-        resolve(item) {
+        matches: (item: SearchRequest) => item.method === method && item.path === path,
+        resolve(item: SearchRequest) {
           item.matched = true;
           barrier.resolve(item);
         },
@@ -211,33 +275,27 @@ async function watchFixture(options = {}) {
     waitForResponseRequest() {
       const next = heldResponses.shift();
       if (next) return Promise.resolve(next);
-      const barrier = deferred();
+      const barrier = deferred<ResponseGate>();
       responseWaiters.push(barrier);
       return barrier.promise;
     },
-    release(gate, snapshot) {
+    release(gate: ResponseGate, snapshot: SearchSnapshot) {
       gate.resolve(snapshot);
     },
     streamReply() {
-      const bodyGate = deferred();
-      const bodyStarted = deferred();
+      const bodyGate = deferred<void>();
+      const bodyStarted = deferred<void>();
       bodyGates.push(bodyGate);
-      return { streamBody: true, bodyGate, bodyStarted };
+      return { streamBody: true as const, bodyGate, bodyStarted };
     },
     get requests() {
       return requests;
     },
-    setSearchProgress(progress) {
+    setSearchProgress(progress: typeof searchProgress) {
       searchProgress = progress;
     },
-    setSearchState(state) {
+    setSearchState(state: string) {
       searchState = state;
-    },
-    close() {
-      for (const gate of allResponseGates) gate.resolve([]);
-      for (const gate of bodyGates) gate.resolve();
-      server.closeAllConnections();
-      return new Promise((resolve) => server.close(resolve));
     },
   };
 }
@@ -246,8 +304,9 @@ test(
   "watch keeps an initially empty active Search observable through streamed Candidates and completion",
   { timeout: 20_000 },
   async (t) => {
-    const host = await watchFixture();
+    const host = await watchFixture(t);
     const child = streamingCli(
+      t,
       [
         "search",
         "candidates",
@@ -260,10 +319,6 @@ test(
       ],
       { SLSKD_BASE_URL: host.url, SLSKD_API_KEY: "secret" },
     );
-    t.after(async () => {
-      await child.stop();
-      await host.close();
-    });
 
     const started = await child.nextRecord();
     assert.deepEqual(started, {
@@ -277,16 +332,16 @@ test(
     host.release(firstCandidatePoll, [CANDIDATE_ONE]);
     const firstCandidate = await child.nextRecord();
     assert.equal(firstCandidate.ok, true);
-    assert.equal(firstCandidate.result.event, "candidate");
-    assert.equal(firstCandidate.result.searchId, SEARCH_ID);
-    assert.equal(firstCandidate.result.candidate.username, "alice");
+    assert.equal(firstCandidate.result?.event, "candidate");
+    assert.equal(firstCandidate.result?.searchId, SEARCH_ID);
+    assert.equal(firstCandidate.result?.candidate?.username, "alice");
     assert.equal(child.alive, true, "the first Candidate must arrive while the watcher is alive");
 
     const secondCandidatePoll = await host.waitForResponseRequest();
     host.release(secondCandidatePoll, [CANDIDATE_ONE, CANDIDATE_TWO, CANDIDATE_TWO]);
     const secondCandidate = await child.nextRecord();
-    assert.equal(secondCandidate.result.event, "candidate");
-    assert.equal(secondCandidate.result.candidate.username, "bob");
+    assert.equal(secondCandidate.result?.event, "candidate");
+    assert.equal(secondCandidate.result?.candidate?.username, "bob");
     assert.equal(child.alive, true, "the second Candidate must arrive before completion");
 
     const completionPoll = await host.waitForResponseRequest();
@@ -303,7 +358,7 @@ test(
     const exit = await child.closed;
     assert.equal(exit.code, 0);
     assert.deepEqual(
-      [firstCandidate.result.candidate.username, secondCandidate.result.candidate.username],
+      [firstCandidate.result?.candidate?.username, secondCandidate.result?.candidate?.username],
       ["alice", "bob"],
     );
     assert.ok(
@@ -323,26 +378,21 @@ test(
   "watch replays and deduplicates normalized Candidates with the same identifiers as one-shot inspection",
   { timeout: 20_000 },
   async (t) => {
-    const oneShotHost = await watchFixture({ autoResponses: [[CANDIDATE_ONE]] });
-    const oneShot = streamingCli(["search", "candidates", SEARCH_ID], {
+    const oneShotHost = await watchFixture(t, { autoResponses: [[CANDIDATE_ONE]] });
+    const oneShot = streamingCli(t, ["search", "candidates", SEARCH_ID], {
       SLSKD_BASE_URL: oneShotHost.url,
       SLSKD_API_KEY: "secret",
     });
-    t.after(async () => {
-      await oneShot.stop();
-      await oneShotHost.close();
-    });
     const inspected = await oneShot.nextRecord();
     assert.equal(inspected.ok, true);
-    assert.ok(
-      Array.isArray(inspected.result.candidates),
-      "one-shot candidates output remains an array",
-    );
-    const [oneShotCandidate] = inspected.result.candidates;
+    const oneShotCandidates = inspected.result?.candidates;
+    assert.ok(Array.isArray(oneShotCandidates), "one-shot candidates output remains an array");
+    const [oneShotCandidate] = oneShotCandidates;
     assert.equal((await oneShot.closed).code, 0);
 
-    const host = await watchFixture();
+    const host = await watchFixture(t);
     const child = streamingCli(
+      t,
       [
         "search",
         "candidates",
@@ -355,24 +405,22 @@ test(
       ],
       { SLSKD_BASE_URL: host.url, SLSKD_API_KEY: "secret" },
     );
-    t.after(async () => {
-      await child.stop();
-      await host.close();
-    });
 
     const started = await child.nextRecord();
     assert.deepEqual(started.result, { event: "started", searchId: SEARCH_ID });
     const initialSnapshot = await host.waitForResponseRequest();
     host.release(initialSnapshot, [CANDIDATE_ONE]);
     const firstCandidateEvent = await child.nextRecord();
-    const watchedCandidate = firstCandidateEvent.result.candidate;
+    const watchedCandidate = firstCandidateEvent.result?.candidate;
+    assert.ok(watchedCandidate);
     assert.deepEqual(watchedCandidate, oneShotCandidate);
 
     const repeatedSnapshot = await host.waitForResponseRequest();
     host.release(repeatedSnapshot, [CANDIDATE_ONE, CANDIDATE_TWO, CANDIDATE_TWO]);
     const secondCandidateEvent = await child.nextRecord();
-    const secondCandidate = secondCandidateEvent.result.candidate;
-    assert.equal(secondCandidateEvent.result.event, "candidate");
+    const secondCandidate = secondCandidateEvent.result?.candidate;
+    assert.ok(secondCandidate);
+    assert.equal(secondCandidateEvent.result?.event, "candidate");
     assert.equal(secondCandidate.username, "bob");
 
     const reorderedSnapshot = await host.waitForResponseRequest();
@@ -398,20 +446,19 @@ test(
   "watch attached to a retained completed Search drains its Candidates before ending",
   { timeout: 20_000 },
   async (t) => {
-    const host = await watchFixture({ searchState: "Completed", autoResponses: [[CANDIDATE_ONE]] });
-    const child = streamingCli(["search", "candidates", SEARCH_ID, "--watch"], {
+    const host = await watchFixture(t, {
+      searchState: "Completed",
+      autoResponses: [[CANDIDATE_ONE]],
+    });
+    const child = streamingCli(t, ["search", "candidates", SEARCH_ID, "--watch"], {
       SLSKD_BASE_URL: host.url,
       SLSKD_API_KEY: "secret",
-    });
-    t.after(async () => {
-      await child.stop();
-      await host.close();
     });
 
     assert.deepEqual((await child.nextRecord()).result, { event: "started", searchId: SEARCH_ID });
     const candidate = await child.nextRecord();
-    assert.equal(candidate.result.event, "candidate");
-    assert.equal(candidate.result.candidate.username, "alice");
+    assert.equal(candidate.result?.event, "candidate");
+    assert.equal(candidate.result?.candidate?.username, "alice");
     assert.deepEqual((await child.nextRecord()).result, {
       event: "ended",
       searchId: SEARCH_ID,
@@ -426,14 +473,10 @@ test(
   "watch attached to an empty completed Search reports completion with zero Candidates",
   { timeout: 20_000 },
   async (t) => {
-    const host = await watchFixture({ searchState: "Completed", autoResponses: [[]] });
-    const child = streamingCli(["search", "candidates", SEARCH_ID, "--watch"], {
+    const host = await watchFixture(t, { searchState: "Completed", autoResponses: [[]] });
+    const child = streamingCli(t, ["search", "candidates", SEARCH_ID, "--watch"], {
       SLSKD_BASE_URL: host.url,
       SLSKD_API_KEY: "secret",
-    });
-    t.after(async () => {
-      await child.stop();
-      await host.close();
     });
 
     assert.deepEqual((await child.nextRecord()).result, { event: "started", searchId: SEARCH_ID });
@@ -451,8 +494,9 @@ test(
   "watch deadline ends successfully while idle between polls",
   { timeout: 20_000 },
   async (t) => {
-    const host = await watchFixture({ autoResponses: [[]] });
+    const host = await watchFixture(t, { autoResponses: [[]] });
     const child = streamingCli(
+      t,
       [
         "search",
         "candidates",
@@ -465,10 +509,6 @@ test(
       ],
       { SLSKD_BASE_URL: host.url, SLSKD_API_KEY: "secret" },
     );
-    t.after(async () => {
-      await child.stop();
-      await host.close();
-    });
 
     assert.deepEqual((await child.nextRecord()).result, { event: "started", searchId: SEARCH_ID });
     assert.deepEqual((await child.nextRecord()).result, {
@@ -485,15 +525,12 @@ test(
   "watch deadline ends successfully while an upstream response is still pending",
   { timeout: 20_000 },
   async (t) => {
-    const host = await watchFixture();
+    const host = await watchFixture(t);
     const child = streamingCli(
+      t,
       ["search", "candidates", SEARCH_ID, "--watch", "--watch-timeout-seconds", "1"],
       { SLSKD_BASE_URL: host.url, SLSKD_API_KEY: "secret" },
     );
-    t.after(async () => {
-      await child.stop();
-      await host.close();
-    });
 
     assert.deepEqual((await child.nextRecord()).result, { event: "started", searchId: SEARCH_ID });
     await host.waitForResponseRequest();
@@ -511,15 +548,12 @@ test(
   "watch deadline ends successfully while the response body is still being read",
   { timeout: 20_000 },
   async (t) => {
-    const host = await watchFixture();
+    const host = await watchFixture(t);
     const child = streamingCli(
+      t,
       ["search", "candidates", SEARCH_ID, "--watch", "--watch-timeout-seconds", "1"],
       { SLSKD_BASE_URL: host.url, SLSKD_API_KEY: "secret" },
     );
-    t.after(async () => {
-      await child.stop();
-      await host.close();
-    });
 
     assert.deepEqual((await child.nextRecord()).result, { event: "started", searchId: SEARCH_ID });
     const response = await host.waitForResponseRequest();
@@ -537,8 +571,9 @@ test(
 );
 
 test("an independent request timeout remains a typed failure", { timeout: 20_000 }, async (t) => {
-  const host = await watchFixture();
+  const host = await watchFixture(t);
   const child = streamingCli(
+    t,
     [
       "--timeout-ms",
       "500",
@@ -551,10 +586,6 @@ test("an independent request timeout remains a typed failure", { timeout: 20_000
     ],
     { SLSKD_BASE_URL: host.url, SLSKD_API_KEY: "secret" },
   );
-  t.after(async () => {
-    await child.stop();
-    await host.close();
-  });
 
   assert.deepEqual((await child.nextRecord()).result, { event: "started", searchId: SEARCH_ID });
   await host.waitForResponseRequest();
@@ -570,14 +601,10 @@ test(
   "SIGTERM during a response body read stops without a terminal event or mutation",
   { timeout: 20_000 },
   async (t) => {
-    const host = await watchFixture();
-    const child = streamingCli(["search", "candidates", SEARCH_ID, "--watch"], {
+    const host = await watchFixture(t);
+    const child = streamingCli(t, ["search", "candidates", SEARCH_ID, "--watch"], {
       SLSKD_BASE_URL: host.url,
       SLSKD_API_KEY: "secret",
-    });
-    t.after(async () => {
-      await child.stop();
-      await host.close();
     });
 
     assert.deepEqual((await child.nextRecord()).result, { event: "started", searchId: SEARCH_ID });
@@ -604,14 +631,10 @@ test(
   "SIGINT during an in-flight response stops without a terminal event",
   { timeout: 20_000 },
   async (t) => {
-    const host = await watchFixture();
-    const child = streamingCli(["search", "candidates", SEARCH_ID, "--watch"], {
+    const host = await watchFixture(t);
+    const child = streamingCli(t, ["search", "candidates", SEARCH_ID, "--watch"], {
       SLSKD_BASE_URL: host.url,
       SLSKD_API_KEY: "secret",
-    });
-    t.after(async () => {
-      await child.stop();
-      await host.close();
     });
 
     assert.deepEqual((await child.nextRecord()).result, { event: "started", searchId: SEARCH_ID });
@@ -635,14 +658,10 @@ test(
   "a missing Search on the final response request is a typed error after attachment",
   { timeout: 20_000 },
   async (t) => {
-    const host = await watchFixture({ searchState: "Completed" });
-    const child = streamingCli(["search", "candidates", SEARCH_ID, "--watch"], {
+    const host = await watchFixture(t, { searchState: "Completed" });
+    const child = streamingCli(t, ["search", "candidates", SEARCH_ID, "--watch"], {
       SLSKD_BASE_URL: host.url,
       SLSKD_API_KEY: "secret",
-    });
-    t.after(async () => {
-      await child.stop();
-      await host.close();
     });
 
     assert.deepEqual((await child.nextRecord()).result, { event: "started", searchId: SEARCH_ID });
@@ -676,14 +695,10 @@ test(
       },
     ];
     for (const scenario of cases) {
-      const host = await watchFixture(scenario.options);
-      const child = streamingCli(["search", "candidates", SEARCH_ID, "--watch"], {
+      const host = await watchFixture(t, scenario.options);
+      const child = streamingCli(t, ["search", "candidates", SEARCH_ID, "--watch"], {
         SLSKD_BASE_URL: host.url,
         SLSKD_API_KEY: "secret",
-      });
-      t.after(async () => {
-        await child.stop();
-        await host.close();
       });
 
       assert.deepEqual(
@@ -704,15 +719,12 @@ test(
   "an Expired Search during observation is reported after prior records",
   { timeout: 20_000 },
   async (t) => {
-    const host = await watchFixture();
+    const host = await watchFixture(t);
     const child = streamingCli(
+      t,
       ["search", "candidates", SEARCH_ID, "--watch", "--poll-interval-ms", "100"],
       { SLSKD_BASE_URL: host.url, SLSKD_API_KEY: "secret" },
     );
-    t.after(async () => {
-      await child.stop();
-      await host.close();
-    });
 
     assert.deepEqual((await child.nextRecord()).result, { event: "started", searchId: SEARCH_ID });
     const response = await host.waitForResponseRequest();
@@ -735,14 +747,10 @@ test(
 );
 
 test("a malformed response list produces a typed watch error", { timeout: 20_000 }, async (t) => {
-  const host = await watchFixture();
-  const child = streamingCli(["search", "candidates", SEARCH_ID, "--watch"], {
+  const host = await watchFixture(t);
+  const child = streamingCli(t, ["search", "candidates", SEARCH_ID, "--watch"], {
     SLSKD_BASE_URL: host.url,
     SLSKD_API_KEY: "secret",
-  });
-  t.after(async () => {
-    await child.stop();
-    await host.close();
   });
 
   assert.deepEqual((await child.nextRecord()).result, { event: "started", searchId: SEARCH_ID });
@@ -760,22 +768,18 @@ test(
   "a remote failure after a Candidate preserves prior output and emits no ended event",
   { timeout: 20_000 },
   async (t) => {
-    const host = await watchFixture();
-    const child = streamingCli(["search", "candidates", SEARCH_ID, "--watch"], {
+    const host = await watchFixture(t);
+    const child = streamingCli(t, ["search", "candidates", SEARCH_ID, "--watch"], {
       SLSKD_BASE_URL: host.url,
       SLSKD_API_KEY: "secret",
-    });
-    t.after(async () => {
-      await child.stop();
-      await host.close();
     });
 
     assert.deepEqual((await child.nextRecord()).result, { event: "started", searchId: SEARCH_ID });
     const firstPoll = await host.waitForResponseRequest();
     host.release(firstPoll, [CANDIDATE_ONE]);
     const candidate = await child.nextRecord();
-    assert.equal(candidate.result.event, "candidate");
-    assert.equal(candidate.result.candidate.username, "alice");
+    assert.equal(candidate.result?.event, "candidate");
+    assert.equal(candidate.result?.candidate?.username, "alice");
 
     const failedPoll = await host.waitForResponseRequest();
     host.release(failedPoll, { httpStatus: 500 });
@@ -803,20 +807,16 @@ test(
       { options: { auth: "not-secret" }, code: "AUTHENTICATION", exitCode: 4 },
       { options: { version: "0.1.0" }, code: "INCOMPATIBLE", exitCode: 5 },
     ]) {
-      const host = await watchFixture(scenario.options);
-      const child = streamingCli(["search", "candidates", SEARCH_ID, "--watch"], {
+      const host = await watchFixture(t, scenario.options);
+      const child = streamingCli(t, ["search", "candidates", SEARCH_ID, "--watch"], {
         SLSKD_BASE_URL: host.url,
         SLSKD_API_KEY: "secret",
-      });
-      t.after(async () => {
-        await child.stop();
-        await host.close();
       });
 
       const failure = await child.nextRecord();
       assert.equal(failure.ok, false);
       assert.equal(failure.searchId, SEARCH_ID);
-      assert.equal(failure.error.code, scenario.code);
+      assert.equal(failure.error?.code, scenario.code);
       assert.equal((await child.closed).code, scenario.exitCode);
     }
   },
@@ -826,17 +826,20 @@ test(
   "invalid watch options and illegal flag combinations fail clearly",
   { timeout: 20_000 },
   async (t) => {
-    const host = await watchFixture();
+    const host = await watchFixture(t);
     const invalidNumber = streamingCli(
+      t,
       ["search", "candidates", SEARCH_ID, "--watch", "--poll-interval-ms", "99"],
       { SLSKD_BASE_URL: host.url, SLSKD_API_KEY: "secret" },
     );
-    const noWatch = streamingCli(["search", "candidates", SEARCH_ID, "--poll-interval-ms", "100"]);
-    const unrelatedWatch = streamingCli(["search", "list", "--watch"]);
-    t.after(async () => {
-      await Promise.all([invalidNumber.stop(), noWatch.stop(), unrelatedWatch.stop()]);
-      await host.close();
-    });
+    const noWatch = streamingCli(t, [
+      "search",
+      "candidates",
+      SEARCH_ID,
+      "--poll-interval-ms",
+      "100",
+    ]);
+    const unrelatedWatch = streamingCli(t, ["search", "list", "--watch"]);
 
     assert.deepEqual(await invalidNumber.nextRecord(), {
       ok: false,
@@ -868,14 +871,10 @@ test(
   "a closed stdout consumer stops observation without an unhandled pipe error or mutation",
   { timeout: 20_000 },
   async (t) => {
-    const host = await watchFixture();
-    const child = streamingCli(["search", "candidates", SEARCH_ID, "--watch"], {
+    const host = await watchFixture(t);
+    const child = streamingCli(t, ["search", "candidates", SEARCH_ID, "--watch"], {
       SLSKD_BASE_URL: host.url,
       SLSKD_API_KEY: "secret",
-    });
-    t.after(async () => {
-      await child.stop();
-      await host.close();
     });
 
     assert.deepEqual((await child.nextRecord()).result, { event: "started", searchId: SEARCH_ID });
@@ -897,16 +896,12 @@ test(
   "watch finishes a blocked progress write before requesting Search responses",
   { timeout: 20_000 },
   async (t) => {
-    const host = await watchFixture({ searchState: `InProgress${" ".repeat(1_000_000)}` });
-    const child = streamingCli(["search", "candidates", SEARCH_ID, "--watch"], {
+    const host = await watchFixture(t, { searchState: `InProgress${" ".repeat(1_000_000)}` });
+    const child = streamingCli(t, ["search", "candidates", SEARCH_ID, "--watch"], {
       SLSKD_BASE_URL: host.url,
       SLSKD_API_KEY: "secret",
     });
     child.child.stdout.pause();
-    t.after(async () => {
-      await child.stop();
-      await host.close();
-    });
 
     await host.waitForRequest("GET", `/api/v0/searches/${SEARCH_ID}`);
     await new Promise((resolve) => setTimeout(resolve, 300));
@@ -927,19 +922,21 @@ test(
   "watch reports live counts and idle heartbeats before buffered final Candidates",
   { timeout: 20_000 },
   async (t) => {
-    const host = await watchFixture();
+    const host = await watchFixture(t);
     host.setSearchProgress({ responseCount: 0, fileCount: 0, lockedFileCount: 0 });
     const child = streamingCli(
+      t,
       ["search", "candidates", SEARCH_ID, "--watch", "--poll-interval-ms", "100"],
       { SLSKD_BASE_URL: host.url, SLSKD_API_KEY: "secret" },
     );
-    t.after(async () => {
-      await child.stop();
-      await host.close();
-    });
 
-    assert.equal((await child.nextRecord(true)).result.event, "started");
-    const progress = (state, responseCount, fileCount, lockedFileCount) => ({
+    assert.equal((await child.nextRecord(true)).result?.event, "started");
+    const progress = (
+      state: string,
+      responseCount: number,
+      fileCount: number,
+      lockedFileCount: number,
+    ) => ({
       ok: true,
       result: {
         event: "progress",
@@ -970,7 +967,7 @@ test(
     assert.deepEqual(await child.nextRecord(true), progress("Completed, TimedOut", 2, 10, 3));
     const final = await host.waitForResponseRequest();
     host.release(final, [CANDIDATE_ONE]);
-    assert.equal((await child.nextRecord(true)).result.event, "candidate");
+    assert.equal((await child.nextRecord(true)).result?.event, "candidate");
     assert.deepEqual((await child.nextRecord(true)).result, {
       event: "ended",
       searchId: SEARCH_ID,
@@ -982,16 +979,12 @@ test(
 );
 
 test("watch reports unavailable counts as null", { timeout: 20_000 }, async (t) => {
-  const host = await watchFixture({ searchState: "Completed", autoResponses: [[]] });
-  const child = streamingCli(["search", "candidates", SEARCH_ID, "--watch"], {
+  const host = await watchFixture(t, { searchState: "Completed", autoResponses: [[]] });
+  const child = streamingCli(t, ["search", "candidates", SEARCH_ID, "--watch"], {
     SLSKD_BASE_URL: host.url,
     SLSKD_API_KEY: "secret",
   });
-  t.after(async () => {
-    await child.stop();
-    await host.close();
-  });
-  assert.equal((await child.nextRecord(true)).result.event, "started");
+  assert.equal((await child.nextRecord(true)).result?.event, "started");
   assert.deepEqual((await child.nextRecord(true)).result, {
     event: "progress",
     searchId: SEARCH_ID,
@@ -1000,6 +993,6 @@ test("watch reports unavailable counts as null", { timeout: 20_000 }, async (t) 
     fileCount: null,
     lockedFileCount: null,
   });
-  assert.equal((await child.nextRecord(true)).result.event, "ended");
+  assert.equal((await child.nextRecord(true)).result?.event, "ended");
   assert.equal((await child.closed).code, 0);
 });

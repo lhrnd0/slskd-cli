@@ -1,10 +1,66 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createServer } from "node:http";
-import test from "node:test";
+import { createServer, type ServerResponse } from "node:http";
+import { test, type TestContext } from "vitest";
+import { cliCwd } from "./cli-target.js";
 
-const stamp = (second) => `2026-11-01T12:00:${String(second).padStart(2, "0")}.0000000Z`;
-const message = (id, extra = {}) => ({
+type FixtureMessage = {
+  id: number;
+  username: string;
+  timestamp: string;
+  direction: string;
+  message: string;
+  isAcknowledged: boolean | null;
+  wasReplayed: boolean;
+};
+
+type FixtureState = Record<string, { isActive: boolean; messages: FixtureMessage[] }>;
+type FixtureCall = {
+  method: string | undefined;
+  path: string;
+  query: URLSearchParams;
+  body: string;
+  key: string | string[] | undefined;
+};
+
+type FixtureOptions = {
+  state?: FixtureState;
+  version?: string;
+  sendDelay?: number;
+  sendStatus?: number;
+  falseAck?: boolean;
+  override?: (
+    call: FixtureCall,
+    response: { res: ServerResponse; send: (status: number, body?: unknown) => void },
+  ) => boolean | void | Promise<boolean | void>;
+};
+
+type ListedMessage = {
+  direction: string;
+  timestamp: string;
+  messageId: string;
+  serverId: number;
+  username: string;
+  isAcknowledged: boolean;
+};
+
+type History = { complete: boolean; returnedBeforeFilter: number };
+type Conversation = { username: string; isActive: boolean; unacknowledgedMessageCount: number };
+type MessageList = { messages: ListedMessage[]; history: History; conversation: Conversation };
+type Acknowledgement = {
+  outcome?: string;
+  messages?: { outcome: string; error?: { code: string } }[];
+};
+type WatchEvent = { event: string; history?: History; message?: ListedMessage };
+
+type CliRecord<Result> = {
+  ok: boolean;
+  result?: Result;
+  error?: { code: string };
+};
+
+const stamp = (second: number) => `2026-11-01T12:00:${String(second).padStart(2, "0")}.0000000Z`;
+const message = (id: number, extra: Partial<FixtureMessage> = {}): FixtureMessage => ({
   id,
   username: "alice",
   timestamp: stamp(id),
@@ -15,19 +71,24 @@ const message = (id, extra = {}) => ({
   ...extra,
 });
 
-function deferred() {
-  let resolve;
-  let reject;
-  const promise = new Promise((done, fail) => {
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
     resolve = done;
     reject = fail;
   });
   return { promise, resolve, reject };
 }
 
-function startCli(t, host, args, input = "") {
+function startCli<Result = WatchEvent>(
+  t: TestContext,
+  host: { url: string } | null,
+  args: string[],
+  input = "",
+) {
   const child = spawn(process.execPath, ["dist/cli.js", ...args], {
-    cwd: new URL("..", import.meta.url),
+    cwd: cliCwd,
     env: {
       ...process.env,
       SLSKD_CLI_CONFIG: "/nonexistent/slskd-message-test.toml",
@@ -41,10 +102,16 @@ function startCli(t, host, args, input = "") {
   let stdout = "";
   let stderr = "";
   let buffer = "";
-  const records = [];
-  const queue = [];
-  const waiters = [];
-  const exited = deferred();
+  const records: CliRecord<Result>[] = [];
+  const queue: CliRecord<Result>[] = [];
+  const waiters: ReturnType<typeof deferred<CliRecord<Result>>>[] = [];
+  const exited = deferred<{
+    code: number | null;
+    signal: NodeJS.Signals | null;
+    stdout: string;
+    stderr: string;
+    records: CliRecord<Result>[];
+  }>();
   child.stdout.setEncoding("utf8");
   child.stdout.on("data", (chunk) => {
     stdout += chunk;
@@ -54,9 +121,10 @@ function startCli(t, host, args, input = "") {
       const line = buffer.slice(0, index);
       buffer = buffer.slice(index + 1);
       if (!line.startsWith("{")) continue; // Plain-text help is tested separately.
-      const record = JSON.parse(line);
+      const record = JSON.parse(line) as CliRecord<Result>;
       records.push(record);
-      if (waiters.length) waiters.shift().resolve(record);
+      const waiter = waiters.shift();
+      if (waiter) waiter.resolve(record);
       else queue.push(record);
     }
   });
@@ -70,7 +138,7 @@ function startCli(t, host, args, input = "") {
     for (const waiter of waiters.splice(0))
       waiter.reject(new Error(`CLI exited ${code}: ${stdout} ${stderr}`));
   });
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
     await exited.promise;
   });
@@ -79,36 +147,50 @@ function startCli(t, host, args, input = "") {
     records,
     closed: exited.promise,
     next() {
-      if (queue.length) return Promise.resolve(queue.shift());
-      const waiter = deferred();
+      const record = queue.shift();
+      if (record) return Promise.resolve(record);
+      const waiter = deferred<CliRecord<Result>>();
       waiters.push(waiter);
       return waiter.promise;
     },
   };
 }
 
-async function cli(t, host, args, input) {
-  const result = await startCli(t, host, args, input).closed;
+async function cli<Result>(
+  t: TestContext,
+  host: { url: string } | null,
+  args: string[],
+  input?: string,
+) {
+  const result = await startCli<Result>(t, host, args, input).closed;
   assert.equal(result.stderr, "");
   return { ...result, json: result.records[0] };
 }
 
-async function fixture(t, options = {}) {
-  const state = options.state ?? { alice: { isActive: true, messages: [message(1)] } };
-  const calls = [];
-  const waiters = [];
-  const timers = [];
-  const summary = (username) => ({
-    username,
-    isActive: state[username].isActive,
-    unAcknowledgedMessageCount: state[username].messages.filter((item) => !item.isAcknowledged)
-      .length,
-  });
+async function fixture(t: TestContext, options: FixtureOptions = {}) {
+  const state: FixtureState = options.state ?? {
+    alice: { isActive: true, messages: [message(1)] },
+  };
+  const calls: FixtureCall[] = [];
+  const waiters: (ReturnType<typeof deferred<FixtureCall>> & {
+    matches: (call: FixtureCall) => boolean;
+  })[] = [];
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  const summary = (username: string) => {
+    const conversation = state[username];
+    assert.ok(conversation);
+    return {
+      username,
+      isActive: conversation.isActive,
+      unAcknowledgedMessageCount: conversation.messages.filter((item) => !item.isAcknowledged)
+        .length,
+    };
+  };
   const server = createServer(async (req, res) => {
-    const chunks = [];
+    const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk);
-    const url = new URL(req.url, "http://localhost");
-    const call = {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    const call: FixtureCall = {
       method: req.method,
       path: url.pathname,
       query: url.searchParams,
@@ -121,13 +203,12 @@ async function fixture(t, options = {}) {
       waiters.splice(waiters.indexOf(waiter), 1);
       waiter.resolve(call);
     }
-    const send = (status, body) => {
+    const send = (status: number, body?: unknown) => {
       if (res.destroyed) return;
       res.writeHead(status, { "content-type": "application/json" });
       res.end(body === undefined ? "" : JSON.stringify(body));
     };
-    if (options.override && (await options.override(call, { res, send, state, calls, summary })))
-      return;
+    if (options.override && (await options.override(call, { res, send }))) return;
     if (req.headers["x-api-key"] !== "test-key") return send(401);
     if (url.pathname === "/api/v0/application/version")
       return send(200, options.version ?? "0.26.1");
@@ -140,7 +221,7 @@ async function fixture(t, options = {}) {
       return send(200, result);
     }
     const match = url.pathname.match(/^\/api\/v0\/conversations\/([^/]+)(?:\/(messages|-?\d+))?$/);
-    if (!match) return send(404);
+    if (!match?.[1]) return send(404);
     const username = decodeURIComponent(match[1]);
     const suffix = match[2];
     if (req.method === "POST") {
@@ -148,8 +229,8 @@ async function fixture(t, options = {}) {
         await new Promise((resolve) => timers.push(setTimeout(resolve, options.sendDelay)));
       }
       if ((options.sendStatus ?? 201) === 201) {
-        state[username] ??= { isActive: true, messages: [] };
-        state[username].messages.push(
+        const conversation = (state[username] ??= { isActive: true, messages: [] });
+        conversation.messages.push(
           message(0, {
             username,
             timestamp: stamp(59),
@@ -161,10 +242,11 @@ async function fixture(t, options = {}) {
       }
       return send(options.sendStatus ?? 201);
     }
-    if (!state[username]) return send(req.method === "PUT" ? 200 : 404);
+    const conversation = state[username];
+    if (!conversation) return send(req.method === "PUT" ? 200 : 404);
     if (req.method === "GET") {
       if (suffix === "messages") {
-        const history = [...state[username].messages]
+        const history = [...conversation.messages]
           .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
           .slice(-100);
         return send(200, history);
@@ -174,7 +256,7 @@ async function fixture(t, options = {}) {
     }
     if (req.method === "PUT") {
       if (options.falseAck) return send(200);
-      const selected = state[username].messages.filter(
+      const selected = conversation.messages.filter(
         (item) => suffix === undefined || item.id === Number(suffix),
       );
       if (suffix !== undefined && selected.length > 1) return send(500);
@@ -183,30 +265,37 @@ async function fixture(t, options = {}) {
     }
     send(404);
   });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => {
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.onTestFinished(async () => {
     for (const timer of timers) clearTimeout(timer);
     server.closeAllConnections();
-    return new Promise((resolve) => server.close(resolve));
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
   });
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
   return {
-    url: `http://127.0.0.1:${server.address().port}`,
+    url: `http://127.0.0.1:${address.port}`,
     state,
     calls,
-    waitFor(matches) {
+    waitFor(matches: (call: FixtureCall) => boolean) {
       const existing = calls.find(matches);
       if (existing) return Promise.resolve(existing);
-      const waiter = { ...deferred(), matches };
+      const waiter = { ...deferred<FixtureCall>(), matches };
       waiters.push(waiter);
       return waiter.promise;
     },
   };
 }
 
-const mutations = (host) => host.calls.filter((item) => item.method !== "GET");
-async function references(t, host, username = "alice") {
-  const result = await cli(t, host, ["message", "list", username]);
+const mutations = (host: { calls: FixtureCall[] }) =>
+  host.calls.filter((item) => item.method !== "GET");
+
+async function references(t: TestContext, host: { url: string }, username = "alice") {
+  const result = await cli<MessageList>(t, host, ["message", "list", username]);
   assert.equal(result.code, 0, result.stdout);
+  assert.ok(result.json?.result);
   return result.json.result.messages;
 }
 
@@ -256,7 +345,7 @@ test(
     ]) {
       const result = await cli(t, host, args);
       assert.equal(result.code, 2, args.join(" "));
-      assert.equal(result.json.ok, false);
+      assert.equal(result.json?.ok, false);
     }
     assert.deepEqual(host.calls, []);
   },
@@ -285,29 +374,39 @@ test(
         bob: { isActive: false, messages: [] },
       },
     });
-    const conversations = await cli(t, host, ["message", "conversations"]);
+    const conversations = await cli<{ conversations: Conversation[] }>(t, host, [
+      "message",
+      "conversations",
+    ]);
     assert.equal(conversations.code, 0);
-    assert.equal(conversations.json.result.conversations.length, 3);
+    assert.equal(conversations.json?.result?.conversations.length, 3);
     assert.ok(
-      conversations.json.result.conversations.some(
+      conversations.json?.result?.conversations.some(
         (item) => item.username === username && item.isActive === false,
       ),
     );
-    const pending = await cli(t, host, ["message", "conversations", "--unacknowledged"]);
+    const pending = await cli<{ conversations: Conversation[] }>(t, host, [
+      "message",
+      "conversations",
+      "--unacknowledged",
+    ]);
     assert.deepEqual(
-      pending.json.result.conversations.map((item) => item.username).sort(),
+      pending.json?.result?.conversations.map((item) => item.username).sort(),
       ["alice", username].sort(),
     );
-    const inspected = await cli(t, host, ["message", "list", username]);
+    const inspected = await cli<MessageList>(t, host, ["message", "list", username]);
+    assert.ok(inspected.json?.result);
     const { messages, history } = inspected.json.result;
+    const [, firstIncoming, secondIncoming] = messages;
+    assert.ok(firstIncoming && secondIncoming);
     assert.deepEqual(
       messages.map((item) => item.direction),
       ["outgoing", "incoming", "incoming"],
     );
-    assert.ok(messages[1].timestamp.endsWith("0000001Z"));
+    assert.ok(firstIncoming.timestamp.endsWith("0000001Z"));
     assert.notEqual(
-      messages[1].messageId,
-      messages[2].messageId,
+      firstIncoming.messageId,
+      secondIncoming.messageId,
       "sub-millisecond precision is preserved",
     );
     assert.deepEqual(history, {
@@ -316,10 +415,16 @@ test(
       lossless: false,
       returnedBeforeFilter: 3,
     });
-    const filtered = await cli(t, host, ["message", "list", username, "--unacknowledged"]);
-    assert.deepEqual(filtered.json.result.messages, [messages[2]]);
+    const filtered = await cli<MessageList>(t, host, [
+      "message",
+      "list",
+      username,
+      "--unacknowledged",
+    ]);
+    assert.deepEqual(filtered.json?.result?.messages, [secondIncoming]);
     const alice = await references(t, host);
-    assert.notEqual(alice[0].messageId, messages[2].messageId);
+    assert.ok(alice[0]);
+    assert.notEqual(alice[0].messageId, secondIncoming.messageId);
     assert.deepEqual(
       await references(t, host, username),
       messages,
@@ -355,14 +460,19 @@ test(
         },
       },
     });
-    const result = await cli(t, host, ["message", "list", "alice", "--unacknowledged"]);
+    const result = await cli<MessageList>(t, host, [
+      "message",
+      "list",
+      "alice",
+      "--unacknowledged",
+    ]);
     assert.equal(result.code, 0);
-    assert.deepEqual(result.json.result.messages, []);
-    assert.equal(result.json.result.conversation.unacknowledgedMessageCount, 1);
-    assert.equal(result.json.result.history.returnedBeforeFilter, 100);
-    assert.equal(result.json.result.history.complete, false);
+    assert.deepEqual(result.json?.result?.messages, []);
+    assert.equal(result.json?.result?.conversation.unacknowledgedMessageCount, 1);
+    assert.equal(result.json?.result?.history.returnedBeforeFilter, 100);
+    assert.equal(result.json?.result?.history.complete, false);
     const missing = await cli(t, host, ["message", "list", "missing"]);
-    assert.equal(missing.json.error.code, "MISSING_CONVERSATION");
+    assert.equal(missing.json?.error?.code, "MISSING_CONVERSATION");
     assert.deepEqual(mutations(host), []);
   },
 );
@@ -377,16 +487,17 @@ test(
       [["--text", text], text],
       [["--stdin"], text],
       [["--text=--literal"], "--literal"],
-    ]) {
+    ] as const) {
       const result = await cli(t, host, ["message", "send", "new /雪", ...args, "--yes"], text);
       assert.equal(result.code, 0, result.stdout);
-      assert.deepEqual(result.json.result, {
+      assert.deepEqual(result.json?.result, {
         username: "new /雪",
         submitted: true,
         delivered: null,
         read: null,
       });
       const post = mutations(host).at(-1);
+      assert.ok(post);
       assert.equal(post.method, "POST");
       assert.equal(post.path, `/api/v0/conversations/${encodeURIComponent("new /雪")}`);
       assert.equal(JSON.parse(post.body), body);
@@ -407,7 +518,7 @@ test(
       [{ sendStatus: 400 }, 7, "REMOTE"],
       [{ sendStatus: 202 }, 9, "AMBIGUOUS_MUTATION"],
       [{ sendDelay: 500 }, 9, "AMBIGUOUS_MUTATION"],
-    ]) {
+    ] satisfies [FixtureOptions, number, string][]) {
       const host = await fixture(t, options);
       const result = await cli(t, host, [
         "message",
@@ -420,9 +531,9 @@ test(
         "100",
       ]);
       assert.equal(result.code, code, result.stdout);
-      assert.equal(result.json.error.code, errorCode);
+      assert.equal(result.json?.error?.code, errorCode);
       assert.equal(mutations(host).length, 1);
-      assert.equal(mutations(host)[0].method, "POST");
+      assert.equal(mutations(host)[0]?.method, "POST");
     }
   },
 );
@@ -444,10 +555,11 @@ test(
       },
     });
     const messages = await references(t, host);
-    const incoming = messages.filter((item) => item.direction === "incoming");
+    const incoming = messages.find((item) => item.direction === "incoming");
     const outgoing = messages.find((item) => item.direction === "outgoing");
-    for (const ids of [[outgoing.messageId], [incoming[0].messageId, `msg_${"x".repeat(43)}`]]) {
-      const result = await cli(t, host, [
+    assert.ok(outgoing && incoming);
+    for (const ids of [[outgoing.messageId], [incoming.messageId, `msg_${"x".repeat(43)}`]]) {
+      const result = await cli<Acknowledgement>(t, host, [
         "message",
         "acknowledge",
         "alice",
@@ -461,37 +573,37 @@ test(
       "acknowledge",
       "missing",
       "--id",
-      incoming[0].messageId,
+      incoming.messageId,
       "--yes",
     ]);
     assert.equal(wrongPeer.code, 7);
     assert.deepEqual(mutations(host), []);
-    const ack = await cli(t, host, [
+    const ack = await cli<Acknowledgement>(t, host, [
       "message",
       "acknowledge",
       "alice",
       "--id",
-      incoming[0].messageId,
+      incoming.messageId,
       "--id",
-      incoming[0].messageId,
+      incoming.messageId,
       "--yes",
     ]);
     assert.equal(ack.code, 0, ack.stdout);
-    assert.deepEqual(ack.json.result.messages, [
-      { messageId: incoming[0].messageId, outcome: "acknowledged" },
+    assert.deepEqual(ack.json?.result?.messages, [
+      { messageId: incoming.messageId, outcome: "acknowledged" },
     ]);
     assert.equal(mutations(host).length, 1);
-    assert.equal(mutations(host)[0].path, "/api/v0/conversations/alice/1");
-    assert.equal(host.state.alice.messages.find((item) => item.id === 2).isAcknowledged, false);
-    const retry = await cli(t, host, [
+    assert.equal(mutations(host)[0]?.path, "/api/v0/conversations/alice/1");
+    assert.equal(host.state.alice?.messages.find((item) => item.id === 2)?.isAcknowledged, false);
+    const retry = await cli<Acknowledgement>(t, host, [
       "message",
       "acknowledge",
       "alice",
       "--id",
-      incoming[0].messageId,
+      incoming.messageId,
       "--yes",
     ]);
-    assert.equal(retry.json.result.messages[0].outcome, "existing");
+    assert.equal(retry.json?.result?.messages?.[0]?.outcome, "existing");
     assert.equal(mutations(host).length, 1);
   },
 );
@@ -510,22 +622,30 @@ test(
     });
     const messages = await references(t, host);
     assert.equal(new Set(messages.map((item) => item.messageId)).size, 3);
-    const result = await cli(t, host, [
+    const [first, second] = messages;
+    assert.ok(first && second);
+    const result = await cli<Acknowledgement>(t, host, [
       "message",
       "acknowledge",
       "alice",
       "--id",
-      messages[0].messageId,
+      first.messageId,
       "--id",
-      messages[1].messageId,
+      second.messageId,
       "--yes",
     ]);
     assert.equal(result.code, 2);
     assert.deepEqual(mutations(host), []);
-    const all = await cli(t, host, ["message", "acknowledge", "alice", "--all", "--yes"]);
+    const all = await cli<Acknowledgement>(t, host, [
+      "message",
+      "acknowledge",
+      "alice",
+      "--all",
+      "--yes",
+    ]);
     assert.equal(all.code, 0);
-    assert.equal(all.json.result.outcome, "acknowledged");
-    assert.ok(host.state.alice.messages.every((item) => item.isAcknowledged));
+    assert.equal(all.json?.result?.outcome, "acknowledged");
+    assert.ok(host.state.alice?.messages.every((item) => item.isAcknowledged));
   },
 );
 
@@ -535,7 +655,8 @@ test(
   async (t) => {
     const host = await fixture(t, { falseAck: true });
     const [selected] = await references(t, host);
-    const result = await cli(t, host, [
+    assert.ok(selected);
+    const result = await cli<Acknowledgement>(t, host, [
       "message",
       "acknowledge",
       "alice",
@@ -544,11 +665,17 @@ test(
       "--yes",
     ]);
     assert.equal(result.code, 9);
-    assert.equal(result.json.result.messages[0].outcome, "uncertain");
-    assert.equal(result.json.error.code, "AMBIGUOUS_MUTATION");
-    const all = await cli(t, host, ["message", "acknowledge", "alice", "--all", "--yes"]);
+    assert.equal(result.json?.result?.messages?.[0]?.outcome, "uncertain");
+    assert.equal(result.json?.error?.code, "AMBIGUOUS_MUTATION");
+    const all = await cli<Acknowledgement>(t, host, [
+      "message",
+      "acknowledge",
+      "alice",
+      "--all",
+      "--yes",
+    ]);
     assert.equal(all.code, 9);
-    assert.equal(all.json.result.outcome, "uncertain");
+    assert.equal(all.json?.result?.outcome, "uncertain");
     assert.equal(mutations(host).length, 2);
   },
 );
@@ -567,7 +694,7 @@ test(
       },
     });
     const messages = await references(t, host);
-    const result = await cli(t, host, [
+    const result = await cli<Acknowledgement>(t, host, [
       "message",
       "acknowledge",
       "alice",
@@ -576,10 +703,10 @@ test(
     ]);
     assert.equal(result.code, 4);
     assert.deepEqual(
-      result.json.result.messages.map((item) => item.outcome),
+      result.json?.result?.messages?.map((item) => item.outcome),
       ["acknowledged", "failed", "not_attempted"],
     );
-    assert.equal(result.json.result.messages[1].error.code, "AUTHENTICATION");
+    assert.equal(result.json?.result?.messages?.[1]?.error?.code, "AUTHENTICATION");
     assert.equal(mutations(host).length, 2);
   },
 );
@@ -606,7 +733,8 @@ test(
         },
       });
       const [selected] = await references(t, host);
-      const result = await cli(t, host, [
+      assert.ok(selected);
+      const result = await cli<Acknowledgement>(t, host, [
         "message",
         "acknowledge",
         "alice",
@@ -615,7 +743,7 @@ test(
         "--yes",
       ]);
       assert.equal(result.code, 9);
-      assert.equal(result.json.result.messages[0].outcome, "uncertain");
+      assert.equal(result.json?.result?.messages?.[0]?.outcome, "uncertain");
       assert.equal(mutations(host).length, 1);
     }
   },
@@ -639,19 +767,26 @@ test(
     });
     const child = startCli(t, host, ["message", "watch", "--poll-interval-ms", "100"]);
     const started = await child.next();
-    assert.equal(started.result.event, "started");
-    assert.equal(started.result.history.complete, false);
+    assert.equal(started.result?.event, "started");
+    assert.equal(started.result?.history?.complete, false);
     const backlog = await child.next();
-    assert.equal(backlog.result.event, "message");
-    assert.equal(backlog.result.message.serverId, 1);
-    const oldId = backlog.result.message.messageId;
+    assert.equal(backlog.result?.event, "message");
+    assert.equal(backlog.result?.message?.serverId, 1);
+    const oldId = backlog.result?.message?.messageId;
+    assert.ok(host.state.alice);
     host.state.alice.messages.push(message(3, { isAcknowledged: true }));
     host.state.bob = { isActive: true, messages: [message(1, { username: "bob" })] };
-    const nextMessages = [(await child.next()).result.message, (await child.next()).result.message];
-    assert.deepEqual(new Set(nextMessages.map((item) => item.username)), new Set(["bob", "alice"]));
-    assert.ok(!nextMessages.some((item) => item.messageId === oldId));
-    assert.notEqual(nextMessages.find((item) => item.username === "bob").messageId, oldId);
-    assert.equal(nextMessages.find((item) => item.username === "alice").isAcknowledged, true);
+    const nextMessages = [
+      (await child.next()).result?.message,
+      (await child.next()).result?.message,
+    ];
+    assert.deepEqual(
+      new Set(nextMessages.map((item) => item?.username)),
+      new Set(["bob", "alice"]),
+    );
+    assert.ok(!nextMessages.some((item) => item?.messageId === oldId));
+    assert.notEqual(nextMessages.find((item) => item?.username === "bob")?.messageId, oldId);
+    assert.equal(nextMessages.find((item) => item?.username === "alice")?.isAcknowledged, true);
     child.child.kill("SIGTERM");
     assert.equal((await child.closed).code, 143);
     assert.equal(child.records.filter((item) => item.result?.event === "message").length, 3);
@@ -664,8 +799,8 @@ test(
       "--poll-interval-ms",
       "100",
     ]);
-    assert.equal((await restarted.next()).result.event, "started");
-    assert.equal((await restarted.next()).result.message.messageId, oldId);
+    assert.equal((await restarted.next()).result?.event, "started");
+    assert.equal((await restarted.next()).result?.message?.messageId, oldId);
     restarted.child.kill("SIGINT");
     assert.equal((await restarted.closed).code, 130);
   },
@@ -683,15 +818,16 @@ test(
       "--poll-interval-ms",
       "100",
     ]);
-    assert.equal((await child.next()).result.event, "started");
+    assert.equal((await child.next()).result?.event, "started");
+    assert.ok(host.state.alice);
     host.state.alice.messages.push(message(2));
     host.state.bob = {
       isActive: false,
       messages: [message(1, { username: "bob", timestamp: "2026-10-01T00:00:00Z" })],
     };
-    const emitted = [(await child.next()).result.message, (await child.next()).result.message];
-    assert.deepEqual(emitted.map((item) => item.username).sort(), ["alice", "bob"]);
-    assert.ok(!emitted.some((item) => item.username === "alice" && item.serverId === 1));
+    const emitted = [(await child.next()).result?.message, (await child.next()).result?.message];
+    assert.deepEqual(emitted.map((item) => item?.username).sort(), ["alice", "bob"]);
+    assert.ok(!emitted.some((item) => item?.username === "alice" && item.serverId === 1));
     child.child.kill("SIGTERM");
     assert.equal((await child.closed).code, 143);
   },
@@ -715,10 +851,10 @@ test(
     const result = await child.closed;
     assert.equal(result.code, 0);
     assert.deepEqual(
-      result.records.map((item) => item.result.event),
+      result.records.map((item) => item.result?.event),
       ["started", "message", "ended"],
     );
-    assert.deepEqual(result.records.at(-1).result, {
+    assert.deepEqual(result.records.at(-1)?.result, {
       event: "ended",
       reason: "deadline",
       messageCount: 1,
@@ -761,7 +897,7 @@ test(
   "watch duration interrupts a pending history body and reports only its deadline",
   { timeout: 10000 },
   async (t) => {
-    const bodyClosed = deferred();
+    const bodyClosed = deferred<void>();
     const host = await fixture(t, {
       override(call, { res }) {
         if (!call.path.endsWith("/messages")) return;
@@ -803,7 +939,7 @@ test("watch fails visibly on a later poll without retrying", { timeout: 10000 },
   const result = await startCli(t, host, ["message", "watch", "--poll-interval-ms", "100"]).closed;
   assert.equal(result.code, 7);
   assert.deepEqual(
-    result.records.map((item) => item.result?.event ?? item.error.code),
+    result.records.map((item) => item.result?.event ?? item.error?.code),
     ["started", "message", "REMOTE"],
   );
   assert.equal(historyCalls, 2);
@@ -835,11 +971,11 @@ test(
         "AUTHENTICATION",
       ],
       [{ version: "0.25.0" }, 5, "INCOMPATIBLE"],
-    ]) {
+    ] satisfies [FixtureOptions, number, string][]) {
       const host = await fixture(t, options);
       const result = await startCli(t, host, ["message", "watch", "--timeout-ms", "100"]).closed;
       assert.equal(result.code, code);
-      assert.equal(result.records.at(-1).error.code, errorCode);
+      assert.equal(result.records.at(-1)?.error?.code, errorCode);
       assert.deepEqual(mutations(host), []);
     }
   },
@@ -849,7 +985,7 @@ test(
   "watch SIGTERM aborts an in-flight response body without a terminal error",
   { timeout: 10000 },
   async (t) => {
-    const bodyStarted = deferred();
+    const bodyStarted = deferred<void>();
     const host = await fixture(t, {
       override(call, { res }) {
         if (call.path.endsWith("/messages")) {
@@ -891,7 +1027,7 @@ test(
       });
       const result = await cli(t, host, ["message", "list", "alice"]);
       assert.equal(result.code, 7);
-      assert.equal(result.json.error.code, "REMOTE");
+      assert.equal(result.json?.error?.code, "REMOTE");
       assert.deepEqual(mutations(host), []);
     }
   },
@@ -932,9 +1068,9 @@ test("a filtered watcher waits for a new Conversation", { timeout: 10000 }, asyn
     "--poll-interval-ms",
     "100",
   ]);
-  assert.equal((await child.next()).result.event, "started");
+  assert.equal((await child.next()).result?.event, "started");
   host.state["new-peer"] = { isActive: true, messages: [message(1, { username: "new-peer" })] };
-  assert.equal((await child.next()).result.message.username, "new-peer");
+  assert.equal((await child.next()).result?.message?.username, "new-peer");
   child.child.kill("SIGTERM");
   assert.equal((await child.closed).code, 143);
   assert.deepEqual(mutations(host), []);
@@ -960,11 +1096,17 @@ test(
       visible.some((item) => item.serverId === 1),
       false,
     );
-    const result = await cli(t, host, ["message", "acknowledge", "alice", "--all", "--yes"]);
+    const result = await cli<Acknowledgement>(t, host, [
+      "message",
+      "acknowledge",
+      "alice",
+      "--all",
+      "--yes",
+    ]);
     assert.equal(result.code, 0, result.stdout);
-    assert.equal(result.json.result.outcome, "acknowledged");
+    assert.equal(result.json?.result?.outcome, "acknowledged");
     assert.equal(mutations(host).length, 1);
-    assert.ok(host.state.alice.messages.every((item) => item.isAcknowledged));
+    assert.ok(host.state.alice?.messages.every((item) => item.isAcknowledged));
   },
 );
 
