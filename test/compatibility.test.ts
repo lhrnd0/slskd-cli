@@ -331,7 +331,7 @@ test("Connection profile values resolve from file, environment, then flags with 
     assert.equal(result.stderr, "");
     assert.deepEqual(JSON.parse(result.stdout), {
       ok: true,
-      result: { compatible: true, version: "0.26.1", apiKeyRole: "unverified" },
+      result: { compatible: true, version: "0.26.1" },
     });
   }
   for (const [host, key] of [

@@ -1,23 +1,24 @@
 # Issue tracker
 
+This project uses Backlog.md for task and project management.
+
 Issues, specs, plans, tasks, and follow-up work live in Backlog.md under `backlog/`.
 Share the backlog through normal Git commits and pushes.
 Use `pnpx --yes backlog.md@1.57.4` in place of `backlog` if the CLI is unavailable.
 
-Run `backlog instructions overview` before working with tasks.
-At session start or after compaction, use `backlog task list --plain`.
-If a task is active, read it with `backlog task view <id> --plain`.
-Include the title when referring to a task by ID.
+**At the beginning of each conversation in this project, run `backlog instructions overview` before answering or taking action. Re-read it only if you have not read it yet in the current conversation.**
 
-- Create a task with `backlog task create "<title>" --desc "<body>"`.
-- Add `--parent <id>` for a child task.
-- Use `--draft` for discovered work. Start its description with `Discovered from: <id>`.
-- List drafts with `backlog draft list`.
-- Set blockers with `backlog task edit <id> --dep <ids>`. Include existing blockers that still apply.
-- Claim a task with `backlog task edit <id> --status "In Progress" --assignee <name>`.
-- Add a label with `backlog task edit <id> --add-label <label>`. Use the [canonical triage labels](triage-labels.md).
-- Add a closing comment with `backlog task edit <id> --comment "<reason>"`.
-- Mark completed work with `backlog task edit <id> --status Done`.
+Use the overview to decide whether to search, read, create, or update Backlog tasks.
+
+Before task lifecycle actions, read the matching detailed guide:
+
+- `backlog instructions task-creation` before creating or splitting tasks
+- `backlog instructions task-execution` before planning, changing status or assignee, adding a plan or implementation notes, or implementing task work
+- `backlog instructions task-finalization` before checking acceptance criteria, writing final summaries, or moving tasks to terminal statuses
+
+Use `backlog <command> --help` before running unfamiliar commands. Help shows options, fields, and examples.
+
+Do not edit Backlog task, draft, document, decision, or milestone markdown files directly. Use the `backlog` CLI so metadata, relationships, and history stay consistent.
 
 If the user requests named planning Markdown files, leave those files untracked.
 Commit or push tracker changes only with explicit authorization.

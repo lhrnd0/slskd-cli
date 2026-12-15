@@ -52,7 +52,7 @@ export class RequestInterrupted extends Data.TaggedError("RequestInterrupted")<{
 
 export type RequestFailure = CoreFailure | RequestInterrupted;
 export type RequestResponse = { status: number; body: unknown };
-export type Compatibility = { compatible: true; version: string; apiKeyRole: "unverified" };
+export type Compatibility = { compatible: true; version: string };
 
 export function failure(
   code: string,
@@ -419,7 +419,7 @@ export const compatibleEffect: Effect.Effect<Compatibility, RequestFailure, Slsk
         ),
       );
     }
-    return { compatible: true, version, apiKeyRole: "unverified" };
+    return { compatible: true, version };
   });
 
 export function requireYes(yes: unknown): void {

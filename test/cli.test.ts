@@ -347,7 +347,7 @@ test("connection profile precedence, authentication, and redaction", async () =>
       SLSKD_API_KEY: "env-secret",
     });
     assert.equal(run.code, 0);
-    assert.equal(run.json.result.apiKeyRole, "unverified");
+    assert.equal(run.json.result.compatible, true);
     assert.equal(host.calls[0]?.key, "flag-secret");
     assert.equal(JSON.stringify(run.json).includes("flag-secret"), false);
     const rejected = await cli(["check", "--base-url", host.url, "--api-key", "bad-secret"], {

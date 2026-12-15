@@ -47,7 +47,6 @@ slskd check
 
 The CLI requires slskd 0.26.1 or later.
 The version endpoint authenticates the key but does not report its role.
-Therefore, `check` returns `apiKeyRole: "unverified"`.
 Verify the ReadWrite role in slskd configuration before using operational commands.
 A rejected API request returns `AUTHENTICATION`.
 

@@ -12,14 +12,13 @@ It requires slskd 0.26.1 or later and makes no state changes.
 ## Result
 
 ```json
-{ "ok": true, "result": { "compatible": true, "version": "0.26.1.0", "apiKeyRole": "unverified" } }
+{ "ok": true, "result": { "compatible": true, "version": "0.26.1.0" } }
 ```
 
-| Field        | Meaning                                                                  |
-| ------------ | ------------------------------------------------------------------------ |
-| `compatible` | The returned version passes the CLI compatibility check                  |
-| `version`    | The version reported by slskd                                            |
-| `apiKeyRole` | Always `"unverified"`; the version endpoint does not report the key role |
+| Field        | Meaning                                                 |
+| ------------ | ------------------------------------------------------- |
+| `compatible` | The returned version passes the CLI compatibility check |
+| `version`    | The version reported by slskd                           |
 
 A successful check does not prove ReadWrite permissions.
 Verify the role in slskd configuration.

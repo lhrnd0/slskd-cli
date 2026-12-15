@@ -4,7 +4,6 @@ statuses: ["To Do", "In Progress", "Done"]
 labels: ["needs-triage", "needs-info", "ready-for-agent", "ready-for-human", "wontfix"]
 date_format: "yyyy-mm-dd"
 max_column_width: 20
-default_editor: "code"
 auto_open_browser: true
 default_port: 6420
 browser_hostname: "127.0.0.1"
@@ -14,4 +13,4 @@ filesystem_only: false
 bypass_git_hooks: false
 check_active_branches: true
 active_branch_days: 30
-task_prefix: "task"
+task_prefix: "slskd"
