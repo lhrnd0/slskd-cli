@@ -4,11 +4,5 @@
     "rootDir": ".",
     "noEmit": true
   },
-  "include": [
-    "test/**/*.ts",
-    "scripts/**/*.ts",
-    "e2e/**/*.ts",
-    "vitest.config.ts",
-    "vitest.e2e.config.ts"
-  ]
+  "include": ["test/**/*.ts", "vitest.config.ts"]
 }

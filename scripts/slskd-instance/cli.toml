@@ -1,4 +1,0 @@
-[connection]
-baseUrl = "http://127.0.0.1:5030"
-apiKey = "@API_KEY@"
-timeoutMs = 30000

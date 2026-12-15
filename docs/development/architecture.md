@@ -45,8 +45,9 @@ and [Effect adoption decision](../adr/0004-effect-runtime-and-services.md).
 
 The public interface consists of commands, JSON results, watch events, and exit codes.
 Start with the [command reference](../README.md#commands); internal TypeScript modules are implementation details.
-Tests launch the built CLI against fixture HTTP servers.
-Package checks also run those tests against a temporary installation.
+Workflow and functional suites target the [private Soulseek test environment](slskd-server.md) through the built CLI.
+Unit tests call critical functions directly.
+Package checks run offline help from a temporary installation.
 The executable starts one Effect runtime and provides explicit connection profile and request layers.
 Native fetch, stdin, stdout callbacks, and process signals remain external I/O boundaries.
 `@effect/platform-node` 4.1.4 supplies the platform services required by Effect CLI.

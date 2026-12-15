@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
-import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,13 +10,6 @@ const exec = promisify(execFile);
 const root = fileURLToPath(new URL("..", import.meta.url));
 const temporary = await mkdtemp(join(tmpdir(), "slskd-cli-package-"));
 const registry = "https://registry.npmjs.org/";
-const server = createServer((request, response) => {
-  assert.equal(request.method, "GET");
-  assert.equal(request.url, "/api/v0/application/version");
-  assert.equal(request.headers["x-api-key"], "package-check-key");
-  response.writeHead(200, { "content-type": "application/json" });
-  response.end(JSON.stringify("0.26.1"));
-});
 
 try {
   const packed = await exec(
@@ -113,29 +105,6 @@ try {
   const help = await exec(executable, ["--help"], { cwd: temporary, env, timeout: 10000 });
   assert.match(help.stdout, /slskd/);
   assert.equal(help.stderr, "");
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const check = await exec(executable, ["check"], {
-    cwd: temporary,
-    env: {
-      ...env,
-      SLSKD_BASE_URL: `http://127.0.0.1:${server.address().port}`,
-      SLSKD_API_KEY: "package-check-key",
-    },
-    timeout: 10000,
-  });
-  assert.equal(check.stderr, "");
-  assert.deepEqual(JSON.parse(check.stdout), {
-    ok: true,
-    result: { compatible: true, version: "0.26.1", apiKeyRole: "unverified" },
-  });
-  // Keep the test runner in the checkout and point CLI subprocesses at the installed artifact.
-  const tests = await exec("pnpm", ["exec", "vitest", "run", "--project", "cli-fixture"], {
-    cwd: root,
-    env: { ...env, SLSKD_TEST_PACKAGE_DIR: installed },
-    timeout: 120000,
-  });
-  process.stdout.write(tests.stdout);
-  process.stderr.write(tests.stderr);
   const artifactDirectory = process.env.SLSKD_PACKAGE_ARTIFACT_DIR;
   if (artifactDirectory) {
     await mkdir(artifactDirectory, { recursive: true });
@@ -144,7 +113,5 @@ try {
   console.log(`Package installation passed: ${archive.name}@${archive.version}`);
   console.log(`Package integrity: ${archive.integrity}`);
 } finally {
-  server.closeAllConnections();
-  if (server.listening) await new Promise((resolve) => server.close(resolve));
   await rm(temporary, { recursive: true, force: true });
 }

@@ -34,7 +34,8 @@ Each page contains its subcommands, options, result fields, examples, and releva
 
 Start with [Contributing](../CONTRIBUTING.md) for contribution rules.
 
-- [Setup](development/setup.md): build, run, and check a source checkout.
+- [Setup](development/setup.md) covers installing and starting a checkout.
+- [slskd-server](development/slskd-server.md) covers the network, peer commands, and test suites.
 - [Architecture](development/architecture.md): module responsibilities and state ownership.
 - [Releasing](development/releasing.md): verification, source tags, publication, and recovery.
 
@@ -43,6 +44,7 @@ Start with [Contributing](../CONTRIBUTING.md) for contribution rules.
 - [slskd owns workflow state](adr/0001-slskd-owns-workflow-state.md).
 - [Node.js, TypeScript, and npm distribution](adr/0002-node-typescript-npm-distribution.md).
 - [slskd owns private message state](adr/0003-slskd-owns-private-message-state.md).
+- [Private Soulseek test environment](adr/0005-test-against-a-private-soulseek-server.md).
 - [Search filtering research](research/search-filtering.md): upstream evidence and proposed behavior; proposals are not implemented command reference.
 
 ## Upstream slskd

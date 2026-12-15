@@ -1,0 +1,12 @@
+services:
+  soulfind:
+    container_name: ${SLSKD_SERVER_SOULFIND_PROJECT:?}
+    image: ghcr.io/soulfind-dev/soulfind@sha256:7430b45183dd650fdcc14f0ebeaabba79e3ad402f4385cdc748be87e53ab26fe
+    tmpfs:
+      - /data:uid=1000,gid=1000,mode=0700
+    networks: [private]
+
+networks:
+  private:
+    name: ${SLSKD_SERVER_SOULFIND_PROJECT:?}-private
+    internal: true

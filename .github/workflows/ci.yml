@@ -13,6 +13,8 @@ permissions:
 jobs:
   quality:
     name: Quality (${{ matrix.os }})
+    env:
+      SLSKD_SERVER_SCOPE: ci-${{ github.run_id }}-${{ github.run_attempt }}
     strategy:
       fail-fast: false
       matrix:
@@ -25,7 +27,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: "24"
+          node-version: "26"
           package-manager-cache: false
       - uses: pnpm/action-setup@f520eceda224fe1a4aed5a2a27a194379a409996 # v6
         with:
@@ -35,7 +37,20 @@ jobs:
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm typecheck
+      - name: Prepare the private Soulseek test environment
+        id: soulseek_setup
+        if: runner.os == 'Linux'
+        run: pnpm slskd-server private setup
+      - name: Start the private Soulseek test environment
+        if: runner.os == 'Linux'
+        run: pnpm slskd-server private up
       - run: pnpm test
+      - name: Stop the private Soulseek test environment
+        if: always() && steps.soulseek_setup.outcome == 'success'
+        run: pnpm slskd-server private down
+      - name: Remove the CI Soulfind service
+        if: always() && steps.soulseek_setup.outcome == 'success'
+        run: pnpm slskd-server soulfind down
       - name: Audit production dependencies
         run: pnpm audit --prod --audit-level=high --registry=https://registry.npmjs.org/
       - name: Verify packed installation
@@ -65,7 +80,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: "24"
+          node-version: "26"
           package-manager-cache: false
       - name: Create the package version tag
         run: node scripts/release-tag.mjs

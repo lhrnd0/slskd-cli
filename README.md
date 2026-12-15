@@ -13,9 +13,9 @@ slskd owns search, transfer, and message state.
 
 ## Requirements
 
-- Node.js **24 or later**.
+- Node.js **26 or later**.
 - slskd **0.26.1 or later**, with a **ReadWrite API key**.
-- Linux or macOS; CI checks both with Node.js 24. Windows remains unverified.
+- Linux or macOS; CI checks both with Node.js 26. Windows remains unverified.
 
 ## slskd server
 

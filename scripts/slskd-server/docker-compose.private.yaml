@@ -1,0 +1,39 @@
+services:
+  slskd:
+    environment:
+      SLSKD_SLSK_ADDRESS: soulfind
+      SLSKD_SLSK_PORT: "2242"
+    networks:
+      private: {}
+      default:
+        gw_priority: 1
+
+  peer:
+    extends:
+      file: docker-compose.yaml
+      service: slskd
+    ports: !override []
+    environment:
+      SLSKD_SLSK_ADDRESS: soulfind
+      SLSKD_SLSK_PORT: "2242"
+      SLSKD_SERVER_EXPECTED_ADDRESS: soulfind
+      SLSKD_SERVER_EXPECTED_PORT: "2242"
+    networks:
+      private: {}
+    volumes:
+      - peer-data:/app
+      - type: bind
+        source: ${SLSKD_SERVER_DIR:?}/peer.yml
+        target: /server-config.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - ${SLSKD_SERVER_DIR:?}/shares:/shares:ro
+
+networks:
+  private:
+    name: ${SLSKD_SERVER_SOULFIND_PROJECT:?}-private
+    external: true
+
+volumes:
+  peer-data:

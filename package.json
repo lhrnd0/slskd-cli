@@ -31,13 +31,14 @@
     "lint": "oxlint . --deny-warnings",
     "lint:fix": "oxlint . --fix",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
-    "test": "pnpm run build && vitest run --project cli-fixture --project release",
-    "test:e2e": "pnpm run build && vitest run --config vitest.e2e.config.ts",
-    "slskd:container": "scripts/slskd-instance/container.sh",
-    "slskd:up": "pnpm run slskd:container up",
-    "slskd:stop": "pnpm run slskd:container stop",
+    "test": "pnpm run build && vitest run",
+    "test:workflow": "pnpm run build && vitest run --project workflow",
+    "test:functional": "pnpm run build && vitest run --project functional",
+    "test:unit": "vitest run --project unit",
+    "test:e2e": "pnpm test:workflow",
     "package:check": "pnpm run build && node scripts/package-check.mjs",
-    "prepack": "pnpm run build"
+    "prepack": "pnpm run build",
+    "slskd-server": "scripts/slskd-server/server.sh"
   },
   "dependencies": {
     "@effect/platform-node": "4.2.1",
@@ -48,6 +49,7 @@
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@types/node": "^26.6.12",
+    "js-yaml": "4.3.2",
     "oxfmt": "^0.83.0",
     "oxlint": "^1.88.0",
     "tsx": "^4.23.16",

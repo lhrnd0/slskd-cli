@@ -19,7 +19,7 @@ See the [CI workflow](../../.github/workflows/ci.yml) and [tag script](../../scr
 
 ## Verify the candidate
 
-Use Node.js 24 and the pnpm version in `package.json` from a clean candidate checkout.
+Use Node.js 26 and the pnpm version in `package.json` from a clean candidate checkout.
 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts --registry=https://registry.npmjs.org/
@@ -40,7 +40,7 @@ Assess development dependency risks separately when dependencies change.
 | Live workflow  | Search-to-transfer, folder selections, repeated enqueue, and wrong-username rejection                           |
 | Live mutations | Cancellation and deletion with test-owned data; message sending and acknowledgement with a known test recipient |
 | Record         | Exact CLI commit, slskd version, and results with credentials and private message text removed                  |
-| Package        | All CLI tests pass against the installed tarball without source files or development dependencies               |
+| Package        | Verify tarball contents, install with production dependencies, and run the installed CLI’s offline help         |
 
 Keep live validation tasks open until their acceptance criteria pass.
 

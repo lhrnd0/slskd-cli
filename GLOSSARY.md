@@ -52,6 +52,9 @@ _Avoid_: chat session, manual procedure
 An item a Soulseek peer shares for download, such as a track or artwork.
 To match the file to an existing transfer, the CLI uses the peer's username, remote path, and byte size.
 
+**Sharing peer**:
+The Soulseek account that shares a known **file** with the **slskd instance** in the test environment.
+
 **Folder file identifier**:
 An opaque reference (`fileId`) to one file in a peer folder listing.
 Use it with the folder reference to enqueue the file.
