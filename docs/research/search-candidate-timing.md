@@ -16,7 +16,8 @@ Each CLI invocation used the selected connection profile. The capture cleared `S
 1. Start a fresh search with `search create --query '<query>' --lifetime-seconds 60`.
 2. When creation returns its search identifier, start `search candidates <searchId> --watch --poll-interval-ms 250 --watch-timeout-seconds 90`.
 3. In parallel, poll REST every 250 ms. Read detail, then `/responses`, then detail again. Poll list and detail with `includeResponses=true` after the second detail read.
-4. Start the final `/responses` request at least five seconds after the first plain detail read that reports `Completed`.
+4. Use the earliest `Completed` receipt time from the two detail reads that bracket each `/responses` request.
+   Start the final `/responses` request at least five seconds after that time. The tables show this interval for every run.
 5. Compare each watcher candidate against the final REST snapshot by peer username, remote path, and byte size. Include unlocked and locked files.
 
 Each run uses one monotonic clock. Time zero is just before the create command starts.
@@ -67,7 +68,8 @@ In the repeat, run 4, both routes observed both candidates before the watcher en
 ## Public Soulseek
 
 The first three runs used `melchior`. They reached the response limit early even though each start requested a 60-second search lifetime.
-The next three runs used `melchior productions no disco future` to observe finalization after a timeout.
+The next three runs used `melchior productions no disco future`. These three runs form the public timeout comparison.
+The response-limit runs provide a second comparison under the same configured lifetime.
 
 ### Response limit
 
@@ -123,6 +125,8 @@ In runs 1 and 2, expanded detail first observed the same batch after the watcher
 All three first nonempty `/responses` snapshots had `Completed, TimedOut` on both sides of the bracket.
 The watcher emitted candidates after its completed progress event in each run.
 In the first focused run, both REST routes first observed all 514 candidates after the watcher ended.
+The watcher reported `Completed` at 65.652 seconds and emitted its first candidate at 65.681 seconds.
+The independent REST reader first received `Completed` at 65.688 seconds.
 In the next two runs, both routes observed the candidates before the watcher ended. All three final sets matched the watcher.
 
 ### Earlier web UI observation
@@ -143,7 +147,7 @@ Both response-bearing routes returned 38 response records in that check.
 
 The three state routes agreed on the final state and counts of each search.
 During collection, their reads could fall on opposite sides of a count update.
-The plain detail route usually recorded the first positive counts because the capture requested it first.
+The plain detail route recorded the first positive counts in all ten runs. The capture requests that route first in each poll.
 The list and expanded detail reads ran in parallel. Their receipt order varied.
 The two response-bearing routes agreed on the final candidate sets.
 Their first-observed timestamps reflect request order, response time, and the polling interval.
