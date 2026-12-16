@@ -7,12 +7,16 @@ First, configure your [connection profile](../reference/configuration.md) and ru
 
 ```sh
 slskd search create --query 'artist album'
-slskd search candidates '<searchId>' --watch
+slskd search '<searchId>' --watch
 ```
 
 Use the returned search UUID in the second command.
-Wait for the watch's end event; follow [Watching searches](watching-searches.md) if its deadline expires.
+Wait for `ended` with `reason: "completed"`. If the watch reaches its deadline, resume it. [Watching searches](watching-searches.md)
 To reuse a retained search, obtain its identifier with `slskd search list`.
+
+```sh
+slskd search candidates '<searchId>'
+```
 
 Inspect the [candidate fields](../commands/search.md#candidate-fields) before choosing a file.
 Compare filename, path, size, audio attributes, and peer availability against your needs.

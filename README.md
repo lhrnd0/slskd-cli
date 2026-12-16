@@ -73,16 +73,20 @@ See the [connection profile reference](docs/reference/configuration.md) for flag
 
 ## Getting started
 
-Create a search, then observe its candidates:
+Create a search and watch its progress.
 
 ```sh
 slskd search create --query 'artist album'
-slskd search candidates '<searchId>' --watch
+slskd search '<searchId>' --watch
 ```
 
 Use the returned `searchId` in the second command.
-Wait for `ended` with `reason: "completed"`, then inspect the candidates and choose one.
+Wait for `ended` with `reason: "completed"`, then retrieve the candidates and choose one.
 If observation ends with `reason: "deadline"`, watch the same search again.
+
+```sh
+slskd search candidates '<searchId>'
+```
 
 ```sh
 slskd transfer enqueue '<searchId>' '<candidateId>' --yes

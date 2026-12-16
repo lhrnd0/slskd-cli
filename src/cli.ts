@@ -11,10 +11,13 @@ import {
   type RequestFailure,
 } from "./core.js";
 import {
+  canonicalSearchId,
   searchCreateEffect,
   searchCandidatesEffect,
   searchDeleteEffect,
   searchListEffect,
+  searchSummaryEffect,
+  searchWatchStream,
   resolveSearchWatchOptions,
 } from "./search.js";
 import { folderDiscoverEffect, folderShowEffect } from "./folder.js";
@@ -27,7 +30,6 @@ import {
   transferInspectEffect,
 } from "./transfer.js";
 import { runObservationEffect } from "./watch-cli.js";
-import { canonicalSearchId, searchWatchStream } from "./search.js";
 import { runMessageCommandEffect } from "./message-cli.js";
 
 import * as Cause from "effect/Cause";
@@ -88,7 +90,7 @@ function run(
           slskdRequestLayer.pipe(Layer.provide(Layer.succeed(ConnectionProfile, ctx))),
         ),
       );
-    if (command === "search candidates" && flags.watch === true) {
+    if (words[0] === "search" && flags.watch === true) {
       yield* validateOperands;
       const watchOptions = yield* validate(() =>
         resolveSearchWatchOptions({
@@ -100,7 +102,7 @@ function run(
             : { watchTimeoutSeconds: Number(flags["watch-timeout-seconds"]) }),
         }),
       );
-      const searchId = yield* validate(() => canonicalSearchId(words[2]!));
+      const searchId = yield* validate(() => canonicalSearchId(words[1]!));
       yield* runObservationEffect(ctx, searchWatchStream(searchId, watchOptions), { searchId });
       return new StreamedResult();
     }
@@ -128,6 +130,7 @@ function run(
         if (words.length === 3) return yield* folderShowEffect(words[2]!, flags.yes);
         return yield* folderDiscoverEffect(words[2]!, words[3]!, flags.yes);
       }
+      if (words[0] === "search") return yield* searchSummaryEffect(words[1]!);
       if (command === "transfer enqueue" && words[2]?.startsWith("folder_")) {
         const { exitCode, ...result } = yield* folderEnqueueEffect(
           words[2]!,

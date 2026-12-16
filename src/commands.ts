@@ -67,6 +67,10 @@ const flags = {
     Flag.annotate(FlagCategory, "message"),
   ),
 };
+const searchLookupPolicy: Policy = {
+  allowed: ["watch", "poll-interval-ms", "watch-timeout-seconds"],
+  mutation: false,
+};
 
 /** Preserve diagnostic order while sharing each command's policy with generated help. */
 function validateFlags(
@@ -96,7 +100,7 @@ function validateFlags(
   }
   if (categoryPresent("message")) throw fail("Message flags require a message command.");
   if (categoryPresent("watch") && (!policy?.allowed.includes("watch") || values.watch !== true))
-    throw fail("Watch options require search candidates --watch.");
+    throw fail("Watch options require search <searchId> --watch.");
   if (words.length === 1 && spec.name === words[0] && spec.subcommands.length > 0) return;
   if (
     values.all !== undefined &&
@@ -204,6 +208,12 @@ export function runCommands(argv: string[], dispatch: Dispatch) {
             inheritedFlags: (event.helpDoc.inheritedFlags ?? []).filter((flag) =>
               visible.has(flag.name),
             ),
+            ...(spec.name === "search"
+              ? {
+                  usage:
+                    "slskd search <searchId> [--watch] [flags]\n  slskd search <subcommand> [flags]",
+                }
+              : {}),
           };
           process.stdout.write(
             formatter.formatHelpDoc(helpDoc).replaceAll("[=boolean]", "") + "\n",
@@ -286,8 +296,9 @@ export function runCommands(argv: string[], dispatch: Dispatch) {
     parsed: Flags,
   ): Effect.Effect<void, unknown, Command.Environment> {
     return Effect.gen(function* () {
+      const searchLookup = path[0] === "search" && values.length === 1;
       if (parsed.help === true) {
-        if (values.length) return yield* Effect.fail(fail("Unknown help topic."));
+        if (values.length && !searchLookup) return yield* Effect.fail(fail("Unknown help topic."));
         return yield* help(path);
       }
       if (path.length === 0 && values.length === 0 && Object.keys(parsed).length === 0)
@@ -298,7 +309,14 @@ export function runCommands(argv: string[], dispatch: Dispatch) {
         CommandSpec.resolve(tree, ["slskd", ...path], { builtIns: [] }),
       );
       yield* Effect.try({
-        try: () => validateFlags([...path, ...values], parsed, spec, false),
+        try: () =>
+          validateFlags(
+            [...path, ...values],
+            parsed,
+            spec,
+            searchLookup,
+            searchLookup ? searchLookupPolicy : undefined,
+          ),
         catch: (error) => error as CoreFailure,
       });
       if (path.length === 1 && values.length === 0) return yield* help(path);
@@ -308,8 +326,9 @@ export function runCommands(argv: string[], dispatch: Dispatch) {
   const group = <const Commands extends ReadonlyArray<Command.Command.Any>>(
     name: string,
     commands: Commands,
+    operandName = "operands",
   ) =>
-    Command.make(name, { operands: operands("operands") }, ({ operands }) =>
+    Command.make(name, { operands: operands(operandName) }, ({ operands }) =>
       Effect.flatMap(getFlags, (flags) => fallback([name], [...operands], flags)),
     ).pipe(Command.withSubcommands(commands));
   const helpCommand = Command.make("help", { topic: operands("topic") }, ({ topic }) =>
@@ -325,32 +344,38 @@ export function runCommands(argv: string[], dispatch: Dispatch) {
   const tree = root.pipe(
     Command.withSubcommands([
       operation(["check"], "operands", 0, "Check connectivity and slskd compatibility."),
-      group("search", [
-        operation(["search", "list"], "operands", 0, "List Searches stored in slskd."),
-        operation(
-          ["search", "create"],
-          "operands",
-          0,
-          "Create a literal Search with --query and optional --lifetime-seconds.",
-          ["query", "lifetime-seconds"],
-        ),
-        operation(
-          ["search", "candidates"],
-          "searchId",
-          1,
-          "Inspect Candidates. Use --watch to observe started, progress, candidate, and ended events.",
-          ["watch", "poll-interval-ms", "watch-timeout-seconds"],
-        ),
-        operation(["search", "delete"], "searchId", 1, "Delete a Search with --yes.", [], true),
-        operation(
-          ["search", "folder"],
-          "searchId candidateId | folderRef",
-          (values) => values.length === 1 || values.length === 2,
-          "Discover with <searchId> <candidateId>, or refresh with <folderRef>. Requires --yes.",
-          [],
-          true,
-        ),
-      ]),
+      group(
+        "search",
+        [
+          operation(["search", "list"], "operands", 0, "List Searches stored in slskd."),
+          operation(
+            ["search", "create"],
+            "operands",
+            0,
+            "Create a literal Search with --query and optional --lifetime-seconds.",
+            ["query", "lifetime-seconds"],
+          ),
+          operation(
+            ["search", "candidates"],
+            "searchId",
+            1,
+            "Retrieve Candidates for a Search in one response.",
+          ),
+          operation(["search", "delete"], "searchId", 1, "Delete a Search with --yes.", [], true),
+          operation(
+            ["search", "folder"],
+            "searchId candidateId | folderRef",
+            (values) => values.length === 1 || values.length === 2,
+            "Discover with <searchId> <candidateId>, or refresh with <folderRef>. Requires --yes.",
+            [],
+            true,
+          ),
+        ],
+        "searchId",
+      ).pipe(
+        Command.withDescription("Read a Search summary or use --watch to stream progress."),
+        Command.annotate(CommandPolicy, searchLookupPolicy),
+      ),
       group("transfer", [
         operation(
           ["transfer", "enqueue"],

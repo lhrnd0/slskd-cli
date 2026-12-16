@@ -1,15 +1,16 @@
 # search
 
-Create searches, inspect candidates, and discover peer folders.
-All subcommands accept shared [connection options](../reference/configuration.md#overrides).
+Create searches, watch progress, inspect candidates, and discover peer folders.
+All search commands accept shared [connection options](../reference/configuration.md#overrides).
 
-| Subcommand                | Purpose                                            |
-| ------------------------- | -------------------------------------------------- |
-| [list](#list)             | List searches stored in slskd                      |
-| [create](#create)         | Start a literal search query                       |
-| [candidates](#candidates) | Inspect candidates or watch search progress        |
-| [folder](#folder)         | Discover or refresh a candidate's immediate folder |
-| [delete](#delete)         | Delete a search and its responses                  |
+| Command                                               | Purpose                                            |
+| ----------------------------------------------------- | -------------------------------------------------- |
+| [list](#list)                                         | List searches stored in slskd                      |
+| [create](#create)                                     | Start a literal search query                       |
+| [Search summary and watch](#search-summary-and-watch) | Read or watch one search by identifier             |
+| [candidates](#candidates)                             | Retrieve candidates in one response                |
+| [folder](#folder)                                     | Discover or refresh a candidate's immediate folder |
+| [delete](#delete)                                     | Delete a search and its responses                  |
 
 ## list
 
@@ -70,14 +71,66 @@ slskd owns retention; the CLI imposes no separate age limit.
 For slskd 0.26.1, the CLI converts seconds to milliseconds for the upstream timeout field.
 That version interprets the field in milliseconds despite describing it as seconds.
 
+## Search summary and watch
+
+```sh
+slskd search '<searchId>'
+slskd search '<searchId>' --watch --poll-interval-ms 1000 --watch-timeout-seconds 300
+```
+
+The one-shot form returns one search summary with the same fields as an entry in `search list`.
+Use `--watch` to stream search summaries as slskd reports progress.
+Both forms read search details without fetching candidates.
+
+### Watch options
+
+| Option                              | Meaning                                            | Default |
+| ----------------------------------- | -------------------------------------------------- | ------- |
+| `--watch`                           | Stream one search as newline-delimited JSON        | Off     |
+| `--poll-interval-ms <ms>`           | Integer from `100` to `60000`                      | `1000`  |
+| `--watch-timeout-seconds <seconds>` | Integer from `1` to `3600`; bounds the observation | `300`   |
+
+The polling and watch timeout options require `--watch`.
+The shared `--timeout-ms` still bounds each HTTP request separately.
+
+### Watch events
+
+Every event appears under `result` in the shared [output envelope](../reference/output.md#watch-streams).
+All events contain `searchId`, `query`, `state`, `startedAt`, `endedAt`, `responseCount`, `fileCount`, and `lockedFileCount`.
+Unavailable values are `null`.
+
+| Event      | Meaning                                                              |
+| ---------- | -------------------------------------------------------------------- |
+| `started`  | The first valid search summary arrived.                              |
+| `progress` | A search summary arrived, even if its counts stayed the same.        |
+| `ended`    | The watcher finished with `reason` set to `completed` or `deadline`. |
+
+```json
+{"ok":true,"result":{"event":"started","searchId":"<searchId>","query":"artist album","state":"InProgress","startedAt":"2026-11-01T12:00:00Z","endedAt":null,"responseCount":0,"fileCount":0,"lockedFileCount":0}}
+{"ok":true,"result":{"event":"progress","searchId":"<searchId>","query":"artist album","state":"InProgress","startedAt":"2026-11-01T12:00:00Z","endedAt":null,"responseCount":0,"fileCount":0,"lockedFileCount":0}}
+{"ok":true,"result":{"event":"progress","searchId":"<searchId>","query":"artist album","state":"InProgress","startedAt":"2026-11-01T12:00:00Z","endedAt":null,"responseCount":12,"fileCount":48,"lockedFileCount":3}}
+{"ok":true,"result":{"event":"progress","searchId":"<searchId>","query":"artist album","state":"Completed, TimedOut","startedAt":"2026-11-01T12:00:00Z","endedAt":"2026-11-01T12:01:00Z","responseCount":12,"fileCount":48,"lockedFileCount":3}}
+{"ok":true,"result":{"event":"ended","reason":"completed","searchId":"<searchId>","query":"artist album","state":"Completed, TimedOut","startedAt":"2026-11-01T12:00:00Z","endedAt":"2026-11-01T12:01:00Z","responseCount":12,"fileCount":48,"lockedFileCount":3}}
+```
+
+The watcher emits `progress` for the initial summary and the last poll.
+slskd can report `Completed` before it saves the final responses. It saves `endedAt` with those responses.
+The watcher reports `reason: "completed"` when the state includes `Completed` and `endedAt` has a value.
+`Completed` can accompany `TimedOut`, `Cancelled`, `Errored`, or a collection limit.
+[Candidate timing research](../research/search-candidate-timing.md#evidence-and-limits)
+
+The deadline ends observation. Its event contains the last summary, or the search identifier with `null` values if no read succeeded.
+Read [Watching searches](../guides/watching-searches.md) for resuming observation and retrieving candidates.
+See [watch stream termination](../reference/output.md#watch-streams) for errors, signals, and closed pipes.
+
 ## candidates
 
 ```sh
 slskd search candidates '<searchId>'
-slskd search candidates '<searchId>' --watch --poll-interval-ms 1000 --watch-timeout-seconds 300
 ```
 
-Without `--watch`, returns the current `{searchId,candidates:[...]}` snapshot.
+Returns the current `{searchId,candidates:[...]}` snapshot in one response.
+To retrieve the finalized candidates, run this command after `ended` with `reason: "completed"`.
 The CLI does not rank or select candidates.
 
 ```json
@@ -123,54 +176,6 @@ The CLI does not rank or select candidates.
 Unavailable metadata is `null`.
 Extensions reflect upstream metadata and can be empty.
 Candidate identifiers belong to their search; pass both identifiers when enqueueing.
-
-### Watch options
-
-| Option                              | Meaning                                                  | Default |
-| ----------------------------------- | -------------------------------------------------------- | ------- |
-| `--watch`                           | Emit NDJSON events instead of one snapshot               | Off     |
-| `--poll-interval-ms <ms>`           | Integer from `100` to `60000`                            | `1000`  |
-| `--watch-timeout-seconds <seconds>` | Integer from `1` to `3600`; bounds the whole observation | `300`   |
-
-Watch options require `--watch`.
-The shared `--timeout-ms` still bounds each HTTP request separately.
-
-### Watch events
-
-Every event appears under `result` in the shared [output envelope](../reference/output.md#watch-streams).
-
-| Event       | Fields                                                               | Meaning                                                    |
-| ----------- | -------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `started`   | `searchId`                                                           | Observation attached successfully                          |
-| `progress`  | `searchId`, `state`, `responseCount`, `fileCount`, `lockedFileCount` | Raw search state and counts on every successful state poll |
-| `candidate` | `searchId`, `candidate`                                              | One full normalized candidate                              |
-| `ended`     | `searchId`, `reason`, `candidateCount`                               | Observation ended through completion or its deadline       |
-
-```json
-{"ok":true,"result":{"event":"started","searchId":"<searchId>"}}
-{"ok":true,"result":{"event":"progress","searchId":"<searchId>","state":"InProgress","responseCount":12,"fileCount":48,"lockedFileCount":3}}
-{"ok":true,"result":{"event":"ended","searchId":"<searchId>","reason":"deadline","candidateCount":0}}
-```
-
-Progress includes initial and completed snapshots, even when counts do not change.
-Unavailable counts are `null`.
-Search counts describe slskd's search; `candidateCount` counts distinct candidates emitted during this invocation.
-Metadata changes do not emit a second event for an existing candidate identifier.
-
-slskd 0.26.1 publishes accumulated candidates through REST when the search finalizes.
-Counts can increase while the candidate list remains empty.
-The watcher provides live progress without promising incremental candidate arrivals.
-
-When state includes `Completed`, the CLI fetches one final response snapshot, then emits `ended` with `reason: "completed"`.
-`Completed` can accompany `TimedOut`, `Cancelled`, or `Errored`.
-A completed progress record alone is not the end event.
-The final snapshot does not guarantee a lossless result set during upstream response finalization.
-See [finalization evidence](../research/search-filtering.md#rest-delivery-and-freshness-limitation).
-
-`reason: "deadline"` exits successfully without establishing search completion.
-A new invocation replays available candidates and deduplicates only within that invocation.
-See [Watching searches](../guides/watching-searches.md) for resuming and combining results.
-See [watch stream termination](../reference/output.md#watch-streams) for errors, signals, and closed pipes.
 
 ## folder
 

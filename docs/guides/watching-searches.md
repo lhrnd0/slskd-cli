@@ -5,7 +5,7 @@ Create once, then reuse the returned search UUID when observing.
 
 ```sh
 slskd search create --query 'artist album' --lifetime-seconds 60
-slskd search candidates '<searchId>' --watch
+slskd search '<searchId>' --watch
 ```
 
 The default observation budget is 300 seconds, allowing time beyond the default search lifetime.
@@ -13,29 +13,25 @@ The [search reference](../commands/search.md#watch-options) lists duration and p
 
 ## Read the stream
 
-The stream emits `started`, `progress`, available `candidate` events, and `ended`.
-On slskd 0.26.1, counts can rise before candidates become available through REST.
-Keep reading while the watcher runs; an empty snapshot or unchanged count does not establish completion.
+The stream emits `started`, `progress`, and `ended`. Each event includes the search summary.
+Counts can rise while slskd collects responses. Wait for `ended` to learn why the watcher stopped.
 
 | Outcome                           | Next step                                               |
 | --------------------------------- | ------------------------------------------------------- |
-| `ended` with `reason:"completed"` | Evaluate the candidates observed by this invocation     |
+| `ended` with `reason:"completed"` | Run `slskd search candidates '<searchId>'`              |
 | `ended` with `reason:"deadline"`  | Watch the same search again                             |
 | `ok:false`                        | Inspect the typed error before deciding how to proceed  |
 | Signal termination or closed pipe | Observation stopped; do not assume the search completed |
 
-Exit `0` alone does not establish search completion.
-A progress record with completed state is not the final event.
-See [watch events and finalization limits](../commands/search.md#watch-events).
+Use `reason: "completed"` to identify a finalized search. [Watch events](../commands/search.md#watch-events)
 
 ## Resume observation
 
 ```sh
-slskd search candidates '<searchId>' --watch --watch-timeout-seconds 300
+slskd search '<searchId>' --watch --watch-timeout-seconds 300
 ```
 
-A new watch replays available candidates and has no saved cursor.
-When combining observations, retain candidates by `candidateId` to avoid counting duplicates.
-To request only the current snapshot, omit `--watch`.
+A new watch reads the current search summary. Use `slskd search '<searchId>'` to read one summary.
+After the watch reports completion, retrieve candidates with `slskd search candidates '<searchId>'`.
 
 After inspection, continue with [Downloading files](downloading.md) or [Release folders](release-folders.md).

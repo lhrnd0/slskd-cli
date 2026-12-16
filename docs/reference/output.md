@@ -45,7 +45,7 @@ Each line uses the same envelope; successful events appear under `result`.
 
 | Watch command               | Event reference                                       |
 | --------------------------- | ----------------------------------------------------- |
-| `search candidates --watch` | [Search events](../commands/search.md#watch-events)   |
+| `search <searchId> --watch` | [Search events](../commands/search.md#watch-events)   |
 | `message watch`             | [Message events](../commands/message.md#watch-events) |
 
 The CLI respects output backpressure.

@@ -131,11 +131,12 @@ Start private mode and select its connection profile before running these comman
 pnpm slskd-server share
 pnpm slskd-server shares
 node dist/cli.js search create --query 'slskd server sample'
-node dist/cli.js search candidates '<searchId>' --watch
+node dist/cli.js search '<searchId>' --watch
 ```
 
 The share command creates `slskd-server-sample.txt` and waits for the sharing peer to index it.
 Replace `<searchId>` with the identifier from the create command.
+When the watcher reports `reason: "completed"`, run `node dist/cli.js search candidates '<searchId>'`.
 Use the [download workflow](../guides/downloading.md) to enqueue a candidate.
 
 Run `pnpm slskd-server unshare` to remove the sample from the peer's index.

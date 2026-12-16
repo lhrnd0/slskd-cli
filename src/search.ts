@@ -171,6 +171,22 @@ export function searchCreateEffect(
   });
 }
 
+function searchSummary(searchId: string, search: JsonRecord) {
+  return {
+    searchId,
+    query: stringOrNull(search.searchText),
+    state: stringOrNull(search.state),
+    startedAt: stringOrNull(search.startedAt),
+    endedAt: stringOrNull(search.endedAt),
+    responseCount: numberOrNull(search.responseCount),
+    fileCount: numberOrNull(search.fileCount),
+    lockedFileCount: numberOrNull(search.lockedFileCount),
+  };
+}
+
+export const searchSummaryEffect = (searchId: string) =>
+  Effect.map(getSearchEffect(searchId), (search) => searchSummary(searchId.toLowerCase(), search));
+
 function searchSummaries(value: unknown) {
   if (!Array.isArray(value)) {
     throw new CliError("REMOTE", "slskd returned an invalid Search list.", REMOTE_EXIT);
@@ -181,16 +197,7 @@ function searchSummaries(value: unknown) {
     if (!id || !isUuid(id)) {
       throw new CliError("REMOTE", "slskd returned an invalid Search identifier.", REMOTE_EXIT);
     }
-    return {
-      searchId: id,
-      query: stringOrNull(search.searchText),
-      state: stringOrNull(search.state),
-      startedAt: stringOrNull(search.startedAt),
-      endedAt: stringOrNull(search.endedAt),
-      responseCount: numberOrNull(search.responseCount),
-      fileCount: numberOrNull(search.fileCount),
-      lockedFileCount: numberOrNull(search.lockedFileCount),
-    };
+    return searchSummary(id, search);
   });
 }
 
@@ -279,23 +286,8 @@ export function searchCandidatesEffect(
   });
 }
 
-export type SearchWatchEvent =
-  | { event: "started"; searchId: string }
-  | {
-      event: "progress";
-      searchId: string;
-      state: string;
-      responseCount: number | null;
-      fileCount: number | null;
-      lockedFileCount: number | null;
-    }
-  | { event: "candidate"; searchId: string; candidate: Candidate }
-  | {
-      event: "ended";
-      searchId: string;
-      reason: "completed" | "deadline";
-      candidateCount: number;
-    };
+export type SearchWatchEvent = ReturnType<typeof searchSummary> &
+  ({ event: "started" | "progress" } | { event: "ended"; reason: "completed" | "deadline" });
 
 export type SearchWatchOptions = {
   pollIntervalMs?: number;
@@ -322,15 +314,15 @@ export function resolveSearchWatchOptions(options: SearchWatchOptions = {}): {
   return { pollIntervalMs, watchTimeoutSeconds };
 }
 
-function collectionCompleted(search: JsonRecord): boolean {
-  if (typeof search.state !== "string" || search.state.trim().length === 0) {
+function collectionCompleted(state: string | null): boolean {
+  if (!state?.trim()) {
     throw new CliError("REMOTE", "slskd returned an invalid Search state.", REMOTE_EXIT);
   }
   // Soulseek.NET SearchStates is a flags enum, serialized by slskd as names.
-  return search.state.split(",").some((state) => state.trim().toLowerCase() === "completed");
+  return state.split(",").some((flag) => flag.trim().toLowerCase() === "completed");
 }
 
-/** Observe only slskd-owned Search state; replay and deduplication are scoped to this invocation. */
+/** Observe search summaries until slskd stores the final responses or the watch deadline expires. */
 export function searchWatchStream(
   searchId: string,
   options: SearchWatchOptions = {},
@@ -342,82 +334,45 @@ export function searchWatchStream(
         resolveSearchWatchOptions(options),
       );
       const withinDeadline = watchDeadline(watchTimeoutSeconds);
-      const emitted = new Set<string>();
-      let phase: "attach" | "progress" | "responses" | "candidates" | "poll" | "done" = "attach";
-      let search: JsonRecord = {};
-      let completed = false;
-      let candidates: Candidate[] = [];
-      let candidateIndex = 0;
+      let phase: "attach" | "initial-progress" | "poll" | "done" = "attach";
+      let summary = searchSummary(id, {});
+      let finalized = false;
+      const readSummary = Effect.gen(function* () {
+        const snapshot = yield* searchSummaryEffect(id);
+        const completed = yield* validate(() => collectionCompleted(snapshot.state));
+        // slskd stores endedAt with the final responses, after it can first report Completed.
+        finalized = completed && Boolean(snapshot.endedAt?.trim());
+        summary = snapshot;
+      });
+      const pollSummary = Effect.sleep(pollIntervalMs).pipe(Effect.andThen(readSummary));
       const next: Effect.Effect<SearchWatchEvent, RequestFailure | Cause.Done, SlskdRequest> =
         Effect.gen(function* () {
-          while (true) {
-            if (phase === "done") return yield* Cause.done();
-            if (phase === "attach") {
-              search = yield* getSearchEffect(id);
-              // Validate state before advertising successful attachment.
-              completed = yield* validate(() => collectionCompleted(search));
-              phase = "progress";
-              return { event: "started", searchId: id };
-            }
-            if (phase === "progress") {
-              completed = yield* validate(() => collectionCompleted(search));
-              phase = "responses";
-              return {
-                event: "progress",
-                searchId: id,
-                state: search.state as string,
-                responseCount: numberOrNull(search.responseCount),
-                fileCount: numberOrNull(search.fileCount),
-                lockedFileCount: numberOrNull(search.lockedFileCount),
-              };
-            }
-            if (phase === "responses") {
-              const responses = yield* requestEffect(
-                "GET",
-                `searches/${encodeURIComponent(id)}/responses`,
-              ).pipe(Effect.mapError(mapMissingSearch));
-              candidates = yield* validate(() => candidatesFromResponses(id, responses));
-              candidateIndex = 0;
-              phase = "candidates";
-            }
-            if (phase === "candidates") {
-              while (candidateIndex < candidates.length) {
-                const candidate = candidates[candidateIndex++]!;
-                if (emitted.has(candidate.candidateId)) continue;
-                emitted.add(candidate.candidateId);
-                return { event: "candidate", searchId: id, candidate };
-              }
-              candidates = [];
-              if (completed) {
-                phase = "done";
-                return {
-                  event: "ended",
-                  searchId: id,
-                  reason: "completed",
-                  candidateCount: emitted.size,
-                };
-              }
-              phase = "poll";
-            }
-            if (phase === "poll") {
-              yield* Effect.sleep(pollIntervalMs);
-              search = yield* getSearchEffect(id);
-              phase = "progress";
-            }
+          if (phase === "done") return yield* Cause.done();
+          if (phase === "attach") {
+            yield* withinDeadline(readSummary);
+            phase = "initial-progress";
+            return { event: "started", ...summary } as const;
           }
-        });
-      return Effect.suspend(() => (phase === "done" ? Cause.done() : withinDeadline(next))).pipe(
-        Effect.catchTag("WatchDeadline", () => {
-          phase = "done";
-          return Effect.succeed<SearchWatchEvent>({
-            event: "ended",
-            searchId: id,
-            reason: "deadline",
-            candidateCount: emitted.size,
-          });
-        }),
-        Effect.map((event) => [event] as const),
-      );
+          if (phase === "poll") {
+            if (finalized) {
+              phase = "done";
+              return { event: "ended", reason: "completed", ...summary } as const;
+            }
+            yield* withinDeadline(pollSummary);
+          }
+          phase = "poll";
+          return { event: "progress", ...summary } as const;
+        }).pipe(
+          Effect.catchTag("WatchDeadline", () => {
+            phase = "done";
+            return Effect.succeed<SearchWatchEvent>({
+              event: "ended",
+              reason: "deadline",
+              ...summary,
+            });
+          }),
+        );
+      return Effect.map(next, (event) => [event] as const);
     }),
   );
 }

@@ -45,6 +45,8 @@ jobs:
         if: runner.os == 'Linux'
         run: pnpm slskd-server private up
       - run: pnpm test
+        env:
+          SLSKD_CLI_TEST_LIVE: ${{ runner.os == 'Linux' && '1' || '0' }}
       - name: Stop the private Soulseek test environment
         if: always() && steps.soulseek_setup.outcome == 'success'
         run: pnpm slskd-server private down
