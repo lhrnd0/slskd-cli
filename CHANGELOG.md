@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed
+
+- Use `--api-url` and `apiUrl` for the slskd API address. Older TOML profiles that use `baseUrl` still load.
+- Use `SLSKD_CLI_API_URL`, `SLSKD_CLI_API_KEY`, and `SLSKD_CLI_TIMEOUT_MS` for CLI overrides.
+  Update scripts that set the previous unprefixed overrides.
+
 ### Development
 
 - Create missing annotated version tags after successful `main` CI; preserve existing tags and reject conflicts.

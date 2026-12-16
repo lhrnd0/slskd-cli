@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 export type Context = {
-  baseUrl: string;
+  apiUrl: string;
   apiKey: string;
   timeoutMs: number;
   signal?: AbortSignal;
@@ -90,7 +90,7 @@ export class SlskdRequest extends EffectContext.Service<
   }
 >()("slskd-cli/SlskdRequest") {}
 
-type ConfigValues = { baseUrl?: unknown; apiKey?: unknown; timeoutMs?: unknown };
+type ConfigValues = { apiUrl?: unknown; baseUrl?: unknown; apiKey?: unknown; timeoutMs?: unknown };
 type Flags = Record<string, unknown>;
 
 function configPath(env: NodeJS.ProcessEnv): string {
@@ -141,46 +141,49 @@ function timeoutValue(value: unknown): number | undefined {
 /** Resolve one connection profile, then environment, then explicit command flags. */
 function resolveProfile(flags: Flags = {}, env: NodeJS.ProcessEnv = process.env): Context {
   const file = configValues(env);
-  const baseUrl =
-    scalar(flags.baseUrl ?? flags["base-url"]) ??
-    scalar(env.SLSKD_BASE_URL) ??
+  const apiUrl =
+    scalar(flags.apiUrl ?? flags["api-url"]) ??
+    scalar(env.SLSKD_CLI_API_URL) ??
+    scalar(file.apiUrl) ??
     scalar(file.baseUrl);
   const apiKey =
-    scalar(flags.apiKey ?? flags["api-key"]) ?? scalar(env.SLSKD_API_KEY) ?? scalar(file.apiKey);
+    scalar(flags.apiKey ?? flags["api-key"]) ??
+    scalar(env.SLSKD_CLI_API_KEY) ??
+    scalar(file.apiKey);
   const timeoutMs =
     timeoutValue(flags.timeoutMs ?? flags["timeout-ms"]) ??
-    timeoutValue(env.SLSKD_TIMEOUT_MS) ??
+    timeoutValue(env.SLSKD_CLI_TIMEOUT_MS) ??
     timeoutValue(file.timeoutMs) ??
     30_000;
 
-  if (!baseUrl || !apiKey) {
+  if (!apiUrl || !apiKey) {
     throw failure(
       "MISSING_CONFIGURATION",
-      "Configure baseUrl and apiKey in the connection profile, environment, or flags.",
+      "Configure apiUrl and apiKey in the connection profile, environment, or flags.",
       EXIT.MISSING_CONFIGURATION,
     );
   }
   let url: URL;
   try {
-    url = new URL(baseUrl);
+    url = new URL(apiUrl);
   } catch {
     throw failure(
       "INVALID_INPUT",
-      "baseUrl must be an absolute HTTP or HTTPS URL.",
+      "apiUrl must be an absolute HTTP or HTTPS URL.",
       EXIT.INVALID_INPUT,
     );
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw failure("INVALID_INPUT", "baseUrl must use HTTP or HTTPS.", EXIT.INVALID_INPUT);
+    throw failure("INVALID_INPUT", "apiUrl must use HTTP or HTTPS.", EXIT.INVALID_INPUT);
   }
   if (url.username || url.password || url.search || url.hash) {
     throw failure(
       "INVALID_INPUT",
-      "baseUrl cannot contain credentials, a query, or a fragment.",
+      "apiUrl cannot contain credentials, a query, or a fragment.",
       EXIT.INVALID_INPUT,
     );
   }
-  return { baseUrl: url.toString().replace(/\/$/, ""), apiKey, timeoutMs };
+  return { apiUrl: url.toString().replace(/\/$/, ""), apiKey, timeoutMs };
 }
 
 /** Read the profile before resolving environment and flag overrides. */
@@ -238,7 +241,7 @@ function liveRequest(
       const apiPath = cleanPath.startsWith("api/v0/") ? cleanPath : `api/v0/${cleanPath}`;
       let url: URL;
       try {
-        url = new URL(`${ctx.baseUrl}/${apiPath}`);
+        url = new URL(`${ctx.apiUrl}/${apiPath}`);
       } catch {
         throw failure("INVALID_INPUT", "Invalid API request path.", EXIT.INVALID_INPUT);
       }

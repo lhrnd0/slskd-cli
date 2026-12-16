@@ -1,6 +1,6 @@
 # Connection profile
 
-The connection profile supplies the slskd base URL, API key, and per-request timeout.
+The connection profile supplies the slskd API URL, API key, and per-request timeout.
 Use one trusted slskd instance with a ReadWrite API key.
 
 ## Profile file
@@ -11,7 +11,7 @@ Set `SLSKD_CLI_CONFIG` to select another file.
 
 ```toml
 [connection]
-baseUrl = "http://127.0.0.1:5030"
+apiUrl = "http://127.0.0.1:5030"
 apiKey = "your-readwrite-api-key"
 timeoutMs = 30000
 ```
@@ -23,18 +23,20 @@ For the default Unix-like path:
 chmod 600 ~/.config/slskd-cli/config.toml
 ```
 
+Existing profiles can still use `baseUrl`. If the profile sets both keys, `apiUrl` takes precedence.
+
 ## Overrides
 
 Command-line flags override environment variables, which override profile values.
 All operational commands accept these connection options.
 
-| Profile key | Environment variable | Flag                | Default  |
-| ----------- | -------------------- | ------------------- | -------- |
-| `baseUrl`   | `SLSKD_BASE_URL`     | `--base-url <url>`  | Required |
-| `apiKey`    | `SLSKD_API_KEY`      | `--api-key <key>`   | Required |
-| `timeoutMs` | `SLSKD_TIMEOUT_MS`   | `--timeout-ms <ms>` | `30000`  |
+| Profile key | Environment variable   | Flag                | Default  |
+| ----------- | ---------------------- | ------------------- | -------- |
+| `apiUrl`    | `SLSKD_CLI_API_URL`    | `--api-url <url>`   | Required |
+| `apiKey`    | `SLSKD_CLI_API_KEY`    | `--api-key <key>`   | Required |
+| `timeoutMs` | `SLSKD_CLI_TIMEOUT_MS` | `--timeout-ms <ms>` | `30000`  |
 
-`baseUrl` must be an absolute HTTP or HTTPS URL without credentials, a query, or a fragment.
+`apiUrl` must be an absolute HTTP or HTTPS URL without credentials, a query, or a fragment.
 `timeoutMs` must be an integer from `1` to `2147483647` milliseconds.
 Each HTTP request has its own deadline.
 Watch duration options separately bound total observation time.

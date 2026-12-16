@@ -33,7 +33,7 @@ To start with private Soulfind, run these commands from the repository root:
 ```sh
 pnpm slskd-server private setup
 pnpm slskd-server private up
-unset SLSKD_BASE_URL SLSKD_API_KEY SLSKD_TIMEOUT_MS
+unset SLSKD_CLI_API_URL SLSKD_CLI_API_KEY SLSKD_CLI_TIMEOUT_MS # Clear environment
 export SLSKD_CLI_CONFIG="$PWD/.local/slskd-server/private/cli.toml"
 node dist/cli.js check
 ```
@@ -44,10 +44,13 @@ Set your username and password, then start the public instance:
 
 ```sh
 pnpm slskd-server public up
-unset SLSKD_BASE_URL SLSKD_API_KEY SLSKD_TIMEOUT_MS
+unset SLSKD_CLI_API_URL SLSKD_CLI_API_KEY SLSKD_CLI_TIMEOUT_MS # Clear environment
 export SLSKD_CLI_CONFIG="$PWD/.local/slskd-server/public/cli.toml"
 node dist/cli.js check
 ```
+
+The `unset` commands clear shell overrides so the CLI uses the selected profile.
+See [CLI environment variables](../../README.md#cli-environment-variables) for details.
 
 Run `pnpm slskd-server --help` to list commands.
 See the [slskd-server guide](slskd-server.md) for configuration, network diagrams, and file sharing.

@@ -98,9 +98,9 @@ try {
   const env = {
     ...process.env,
     SLSKD_CLI_CONFIG: join(temporary, "missing-config.toml"),
-    SLSKD_BASE_URL: "",
-    SLSKD_API_KEY: "",
-    SLSKD_TIMEOUT_MS: "5000",
+    SLSKD_CLI_API_URL: "",
+    SLSKD_CLI_API_KEY: "",
+    SLSKD_CLI_TIMEOUT_MS: "5000",
   };
   const help = await exec(executable, ["--help"], { cwd: temporary, env, timeout: 10000 });
   assert.match(help.stdout, /slskd/);

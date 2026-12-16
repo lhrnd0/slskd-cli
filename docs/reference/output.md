@@ -19,7 +19,7 @@ Failures provide an error code and message:
   "ok": false,
   "error": {
     "code": "MISSING_CONFIGURATION",
-    "message": "Configure baseUrl and apiKey in the connection profile, environment, or flags."
+    "message": "Configure apiUrl and apiKey in the connection profile, environment, or flags."
   }
 }
 ```

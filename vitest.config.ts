@@ -13,9 +13,9 @@ export default defineConfig({
         include: [`test/${name}/**/*.test.ts`],
         env: {
           SLSKD_CLI_CONFIG: testProfile,
-          SLSKD_BASE_URL: "",
-          SLSKD_API_KEY: "",
-          SLSKD_TIMEOUT_MS: "",
+          SLSKD_CLI_API_URL: "",
+          SLSKD_CLI_API_KEY: "",
+          SLSKD_CLI_TIMEOUT_MS: "",
         },
       },
     })),

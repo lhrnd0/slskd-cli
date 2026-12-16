@@ -51,7 +51,7 @@ const flags = {
   stdin: boolean("stdin", "message"),
   unacknowledged: boolean("unacknowledged", "message"),
   "new-only": boolean("new-only", "message"),
-  "base-url": string("base-url", "connection"),
+  "api-url": string("api-url", "connection"),
   "api-key": string("api-key", "connection"),
   "timeout-ms": string("timeout-ms", "connection"),
   query: string("query", "search"),

@@ -21,7 +21,7 @@ slskd owns search, transfer, and message state.
 
 This CLI connects to a separate [slskd server](https://github.com/slskd/slskd).
 First, install, configure, and run slskd using that project's setup instructions.
-Then set the server's base URL and ReadWrite API key in the CLI's [connection profile](#configuration).
+Then set the server's API URL and ReadWrite API key in the CLI's [connection profile](#configuration).
 Installing `slskd-cli` does not install or configure the server.
 
 ## Installation
@@ -43,7 +43,7 @@ Create `~/.config/slskd-cli/config.toml`:
 
 ```toml
 [connection]
-baseUrl = "http://127.0.0.1:5030"
+apiUrl = "http://127.0.0.1:5030"
 apiKey = "your-readwrite-api-key"
 timeoutMs = 30000
 ```
@@ -56,7 +56,20 @@ On Unix-like systems, use `chmod 600` with the profile's actual path.
 slskd check
 ```
 
-See [connection profile](docs/reference/configuration.md) for environment variables, flags, and timeout settings.
+### CLI environment variables
+
+Set these variables in the shell where you run the CLI.
+
+| Variable               | Purpose                                                                          |
+| ---------------------- | -------------------------------------------------------------------------------- |
+| `SLSKD_CLI_CONFIG`     | Selects a different TOML connection profile.                                     |
+| `SLSKD_CLI_API_URL`    | Overrides the slskd API URL in the profile.                                      |
+| `SLSKD_CLI_API_KEY`    | Overrides the profile's API key. Use the raw ReadWrite API key.                  |
+| `SLSKD_CLI_TIMEOUT_MS` | Overrides the profile's request timeout in milliseconds. The default is `30000`. |
+
+If a variable overrides a value you want to read from TOML, clear it in your shell with `unset`.
+To return to the default profile, run `unset SLSKD_CLI_CONFIG`.
+See the [connection profile reference](docs/reference/configuration.md) for flags and precedence.
 
 ## Getting started
 

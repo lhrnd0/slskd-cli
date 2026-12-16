@@ -33,7 +33,7 @@ The single, trusted local deployment of slskd that this CLI controls.
 _Avoid_: service account, remote control plane
 
 **Connection profile**:
-The locally configured slskd base URL and API key used by the CLI to authenticate to its slskd instance. It is stored in a narrow TOML file and is overridden by environment variables and then command-line flags.
+The locally configured slskd API URL and API key used by the CLI to authenticate to its slskd instance. It is stored in a narrow TOML file and is overridden by environment variables and then command-line flags.
 _Avoid_: embedded credential, anonymous connection
 
 **ReadWrite API key**:
