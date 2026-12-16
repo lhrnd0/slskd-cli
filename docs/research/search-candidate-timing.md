@@ -21,39 +21,12 @@ Repeat a case if its event order or delivery outcome differs from other runs in 
 
 ## Private Soulfind
 
-On 2026-12-16, the built CLI at `fb298e3` reported slskd `0.26.2.0` and upstream `soulfind:2242`.
-The private client and sharing peer both logged in. `pnpm slskd-server share` confirmed the index contains `slskd-server-sample.txt`.
-Each run used the query `slskd server sample` and returned the indexed sample.
+Fresh measurements are pending. Use at least two sharing peers with distinct indexed files that match the same query.
+Stagger the peer responses so REST can observe separate increases in `fileCount` during `InProgress`.
 
-| Event, seconds from capture start               | [`private-1`](search-candidate-timing/private-1.ndjson) | [`private-2`](search-candidate-timing/private-2.ndjson) | [`private-3`](search-candidate-timing/private-3.ndjson) | [`private-4`](search-candidate-timing/private-4.ndjson) |
-| ----------------------------------------------- | ------------------------------------------------------: | ------------------------------------------------------: | ------------------------------------------------------: | ------------------------------------------------------: |
-| Create returned                                 |                                                   0.507 |                                                   0.351 |                                                   0.343 |                                                   0.371 |
-| First REST `InProgress` state                   |                                                   0.571 |                                                   0.374 |                                                   0.366 |                                                   0.395 |
-| First CLI `progress` with 1 / 1 / 0             |                                                   0.758 |                                                   0.596 |                                                   0.841 |                                                   1.146 |
-| First REST state with 1 / 1 / 0                 |                                                   0.761 |                                                   0.606 |                                                   0.850 |                                                   1.132 |
-| Last empty REST snapshot                        |                                                  60.695 |                                                  60.511 |                                                  60.548 |                                                  60.669 |
-| First REST `Completed, TimedOut` state          |                                                  60.940 |                                                  60.758 |                                                  60.792 |                                                  60.917 |
-| First nonempty REST snapshot                    |                                                  60.952 |                                                  60.761 |                                                  60.796 |                                                  60.920 |
-| First CLI `Completed, TimedOut` state           |                                                  60.954 |                                                  60.769 |                                                  60.789 |                                                  60.947 |
-| CLI emits candidate 1                           |                                                  60.958 |                                                  60.773 |                                                  60.800 |                                                  60.953 |
-| CLI `ended` with one candidate                  |                                                  60.958 |                                                  60.774 |                                                  60.802 |                                                  60.954 |
-| Final REST snapshot                             |                                                  65.958 |                                                  65.777 |                                                  65.813 |                                                  65.950 |
-| Final REST request after first REST `Completed` |                                                   5.015 |                                                   5.016 |                                                   5.019 |                                                   5.028 |
-
-All four runs began in `InProgress` with counts of 0 / 0 / 0.
-The counts rose to 1 / 1 / 0 during collection while REST snapshots stayed empty.
-In every run, both state reads around the first nonempty snapshot reported `Completed, TimedOut`.
-Each run had 262 REST cycles. The median interval between cycle starts was 251 ms to the nearest millisecond.
-The candidate first appeared at finalization in each trace. Multiple-candidate publication remains untested.
-
-The watcher emitted the same candidate that appeared in the final REST snapshot in every run.
-REST showed zero new candidates after `ended`. All four runs were usable and agreed on observed publication at finalization and candidate delivery.
-The private `slskd-server` commands and live captures completed without errors.
-
-In runs 1 and 2, REST first showed a candidate before CLI progress reported `Completed`.
-In run 3, CLI progress reported `Completed` before REST first showed a candidate.
-Run 4 repeated the same query and settings. REST showed a candidate before the CLI reported `Completed`, as in runs 1 and 2.
-The two readers poll independently. Their order of observation can vary within the same finalization period.
+Each usable private run must show at least two such increases and end with at least two distinct REST candidates.
+Record runs that fall short as inconclusive and repeat until there are three usable runs.
+Record when each candidate appears, including if all candidates appear together at finalization.
 
 ## Public Soulseek
 
@@ -77,6 +50,6 @@ slskd updates search counts during collection and saves the final response list 
 The search state can include `Completed` before the response list is available.
 The watcher reads one response snapshot after it sees `Completed`. It then emits `ended`. [slskd 0.26.2 search service](https://github.com/slskd/slskd/blob/0.26.2/src/slskd/Search/SearchService.cs#L272-L361), [CLI watch command](../commands/search.md#watch-events).
 
-These observations measure when each reader sees a result. They do not give the exact time slskd commits its state or responses.
+The measurements will record when each reader sees a result. The exact commit time remains outside the measurements.
 The 250 ms polls can miss a short window between those writes. CLI line receipt also includes process and I/O delay.
 Results apply to the tested version, connection profiles, queries, and observed response volumes.
