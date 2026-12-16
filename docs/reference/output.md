@@ -9,7 +9,15 @@ stderr is reserved for process-level failures.
 A one-shot command emits exactly one JSON object followed by a newline.
 
 ```json
-{ "ok": true, "result": { "compatible": true, "version": "0.26.1.0" } }
+{
+  "ok": true,
+  "result": {
+    "compatible": true,
+    "version": "0.26.2.0",
+    "slskd": { "address": "127.0.0.1", "port": 5031 },
+    "soulseek": { "address": "soulfind", "port": 2242 }
+  }
+}
 ```
 
 Failures provide an error code and message:

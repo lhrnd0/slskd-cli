@@ -88,6 +88,8 @@ SLSKD_SERVER_HOST_PORT=5031
 
 Use `0` to let Docker choose the host port. If two checkouts run together, give them different fixed ports or use `0`.
 Run `pnpm slskd-server <mode> up` to apply the settings and refresh `cli.toml`.
+Run `pnpm slskd-server <mode> check` to see both endpoints. The `slskd` fields describe the API on the host.
+The `soulseek` fields describe the upstream server reported by slskd.
 For upstream configuration, see [Public Soulseek](#public-soulseek).
 
 ### Server environment variables

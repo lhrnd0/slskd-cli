@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Include the slskd API and Soulseek server addresses and ports in `slskd check`.
+
 - Use `--api-url` and `apiUrl` for the slskd API address. Older TOML profiles that use `baseUrl` still load.
 - Use `SLSKD_CLI_API_URL`, `SLSKD_CLI_API_KEY`, and `SLSKD_CLI_TIMEOUT_MS` for CLI overrides.
   Update scripts that set the previous unprefixed overrides.

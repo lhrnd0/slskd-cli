@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import {
   CliError,
+  checkEffect,
   compatibleEffect,
   resolveContextEffect,
   ConnectionProfile,
@@ -82,7 +83,7 @@ function run(
     }
     const ctx = yield* resolveContextEffect(flags);
     if (words[0] === "check")
-      return yield* compatibleEffect.pipe(
+      return yield* checkEffect(ctx).pipe(
         Effect.provide(
           slskdRequestLayer.pipe(Layer.provide(Layer.succeed(ConnectionProfile, ctx))),
         ),

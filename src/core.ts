@@ -425,6 +425,32 @@ export const compatibleEffect: Effect.Effect<Compatibility, RequestFailure, Slsk
     return { compatible: true, version };
   });
 
+/** Report both endpoints for the explicit check command. */
+export function checkEffect(ctx: Context) {
+  return Effect.gen(function* () {
+    const compatibility = yield* compatibleEffect;
+    const state = (yield* requestEffect("GET", "/application")) as {
+      server?: { address?: unknown; ipEndPoint?: unknown };
+    } | null;
+    const server = state?.server;
+    const endpoint = typeof server?.ipEndPoint === "string" ? server.ipEndPoint : "";
+    const port = Number(endpoint.match(/:(\d{1,5})$/)?.[1]);
+    const url = new URL(ctx.apiUrl);
+
+    return {
+      ...compatibility,
+      slskd: {
+        address: url.hostname.replace(/^\[|\]$/g, ""),
+        port: url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80,
+      },
+      soulseek: {
+        address: typeof server?.address === "string" && server.address ? server.address : null,
+        port: port >= 1 && port <= 65535 ? port : null,
+      },
+    };
+  });
+}
+
 export function requireYes(yes: unknown): void {
   if (yes !== true)
     throw new CliError(
