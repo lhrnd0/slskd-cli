@@ -73,10 +73,14 @@ Private and public mode each have their own client volume.
 
 ### Data from the former setup
 
-Older checkouts used `.local/soulseek-test/` and named Docker volumes beginning with `slskd-cli-soulseek-`.
-The new setup creates its own settings and volumes. The old files and volumes remain accessible.
-To retain a download from an earlier run, export it from the previous client volume in Docker Desktop.
-Use the previous checkout's stop command to shut down its separate Compose project.
+The old `slskd-instance` setup kept configuration in `.local/slskd-instance/` and application data in `.local/slskd-instance/app/`.
+If you set `SLSKD_INSTANCE_CONFIG_DIR`, look there for the old YAML and CLI profile.
+The later private setup kept shares in `.local/soulseek-test/shares/` and application data in Docker volumes named `slskd-cli-soulseek-*`.
+
+Run setup for the new mode. Copy the settings you need into its YAML and select its new CLI connection profile.
+Copy any files you want to share into the new private share directory.
+To recover an old download, copy it from the old application directory or export it from the old client volume.
+Use Docker Desktop’s **Containers** tab to stop your previous `slskd-cli-test-*` or `slskd-cli-soulseek-*` Compose project.
 
 ## Commands
 
