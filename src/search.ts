@@ -334,7 +334,7 @@ export function searchWatchStream(
         resolveSearchWatchOptions(options),
       );
       const withinDeadline = watchDeadline(watchTimeoutSeconds);
-      let phase: "attach" | "initial-progress" | "poll" | "done" = "attach";
+      let phase: "attach" | "poll" | "done" = "attach";
       let summary = searchSummary(id, {});
       let finalized = false;
       const readSummary = Effect.gen(function* () {
@@ -345,33 +345,32 @@ export function searchWatchStream(
         summary = snapshot;
       });
       const pollSummary = Effect.sleep(pollIntervalMs).pipe(Effect.andThen(readSummary));
-      const next: Effect.Effect<SearchWatchEvent, RequestFailure | Cause.Done, SlskdRequest> =
-        Effect.gen(function* () {
-          if (phase === "attach") {
-            yield* readSummary;
-            phase = "initial-progress";
-            return { event: "started", ...summary };
-          }
-          if (phase === "poll") {
-            if (finalized) {
-              phase = "done";
-              return { event: "ended", reason: "completed", ...summary };
-            }
-            yield* pollSummary;
-          }
+      const next: Effect.Effect<
+        readonly [SearchWatchEvent, ...SearchWatchEvent[]],
+        RequestFailure | Cause.Done,
+        SlskdRequest
+      > = Effect.gen(function* () {
+        if (phase === "attach") {
+          yield* readSummary;
           phase = "poll";
-          return { event: "progress", ...summary };
-        });
+          // Both events describe this read. Emit progress even when writing started takes time.
+          return [
+            { event: "started", ...summary },
+            { event: "progress", ...summary },
+          ] as const;
+        }
+        if (finalized) {
+          phase = "done";
+          return [{ event: "ended", reason: "completed", ...summary }] as const;
+        }
+        yield* pollSummary;
+        return [{ event: "progress", ...summary }] as const;
+      });
       return Effect.suspend(() => (phase === "done" ? Cause.done() : withinDeadline(next))).pipe(
         Effect.catchTag("WatchDeadline", () => {
           phase = "done";
-          return Effect.succeed<SearchWatchEvent>({
-            event: "ended",
-            reason: "deadline",
-            ...summary,
-          });
+          return Effect.succeed([{ event: "ended", reason: "deadline", ...summary }] as const);
         }),
-        Effect.map((event) => [event] as const),
       );
     }),
   );

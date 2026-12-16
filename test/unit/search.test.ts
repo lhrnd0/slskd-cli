@@ -95,6 +95,7 @@ test("a slow reader gets the watch deadline instead of a late completion", async
     ),
   );
 
-  expect(events.map((event) => event.event)).toEqual(["started", "ended"]);
-  expect(events[1]).toEqual({ ...events[0], event: "ended", reason: "deadline" });
+  expect(events.map((event) => event.event)).toEqual(["started", "progress", "ended"]);
+  expect(events[1]).toEqual({ ...events[0], event: "progress" });
+  expect(events[2]).toEqual({ ...events[0], event: "ended", reason: "deadline" });
 });
