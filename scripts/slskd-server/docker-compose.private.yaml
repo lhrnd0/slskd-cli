@@ -16,8 +16,7 @@ services:
     environment:
       SLSKD_SLSK_ADDRESS: soulfind
       SLSKD_SLSK_PORT: "2242"
-      SLSKD_SERVER_EXPECTED_ADDRESS: soulfind
-      SLSKD_SERVER_EXPECTED_PORT: "2242"
+      SLSKD_SERVER_EXPECTED_LOGIN: '{"address":"soulfind","port":2242}'
     networks:
       private: {}
     volumes:

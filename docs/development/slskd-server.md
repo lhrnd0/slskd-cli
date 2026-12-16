@@ -46,7 +46,7 @@ flowchart LR
 
 Public mode uses the address, port, username, and password in its `slskd.yml`.
 The initial config uses `vps.slsknet.org:2271`. To use another server, edit its address and port.
-Startup requires a complete Soulseek configuration. It checks the configured upstream login and the CLI connection.
+Startup checks the upstream address, port, and account in the YAML. It then verifies the CLI connection.
 Public mode starts one slskd container. The sharing peer and sample share commands belong to private mode.
 
 ## Configuration and data

@@ -25,4 +25,4 @@ if (
   console.error(`Set a Soulseek address, port, username, and password in ${path}.`);
   process.exit(1);
 }
-console.log(address, port);
+console.log(JSON.stringify({ address, port, username }));

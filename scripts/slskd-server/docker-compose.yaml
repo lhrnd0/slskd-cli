@@ -7,15 +7,16 @@ services:
       SLSKD_NO_HTTPS: "true"
       SLSKD_NO_VERSION_CHECK: "true"
       SLSKD_HTTP_PORT: "5030"
-      SLSKD_SERVER_EXPECTED_ADDRESS: ${SLSKD_SERVER_EXPECTED_ADDRESS:-}
-      SLSKD_SERVER_EXPECTED_PORT: ${SLSKD_SERVER_EXPECTED_PORT:-}
+      SLSKD_SERVER_EXPECTED_LOGIN: ${SLSKD_SERVER_EXPECTED_LOGIN:-null}
     healthcheck:
       test:
         - CMD-SHELL
         - >-
           wget -qO- --header="X-API-Key: $${SLSKD_API_KEY##*;}" http://127.0.0.1:5030/api/v0/application |
-          jq -e --arg address "$$SLSKD_SERVER_EXPECTED_ADDRESS" --arg port "$$SLSKD_SERVER_EXPECTED_PORT"
-          '.server.isLoggedIn and .server.address == $$address and (.server.ipEndPoint | endswith(":" + $$port))'
+          jq -e --argjson login "$$SLSKD_SERVER_EXPECTED_LOGIN"
+          '.server.isLoggedIn and .server.address == $$login.address
+          and (.server.ipEndPoint | endswith(":" + ($$login.port | tostring)))
+          and ($$login.username == null or .user.username == $$login.username)'
       interval: 2s
       timeout: 3s
       retries: 30
