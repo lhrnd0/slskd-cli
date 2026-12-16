@@ -28,6 +28,7 @@ git config --local core.hooksPath .githooks
 ## Start slskd-server locally
 
 Install Docker with Compose and make sure `openssl` is on your path.
+Setup creates the container configuration. Startup writes `cli.toml` after the CLI connects to the port assigned by Docker.
 To start with private Soulfind, run these commands from the repository root:
 
 ```sh

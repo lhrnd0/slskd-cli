@@ -56,31 +56,53 @@ Public mode starts one slskd container. The sharing peer and sample share comman
 | `.local/slskd-server/private/slskd.yml` | YAML for the private CLI-facing slskd instance     |
 | `.local/slskd-server/private/peer.yml`  | YAML for the sharing peer                          |
 | `.local/slskd-server/public/slskd.yml`  | YAML for the public CLI-facing slskd instance      |
-| `.local/slskd-server/<mode>/slskd.env`  | Generated web password and ReadWrite API key       |
-| `.local/slskd-server/<mode>/cli.toml`   | Connection profile for the mode's loopback API     |
+| `.local/slskd-server/<mode>/slskd.env`  | Container credentials and API address on the host  |
+| `.local/slskd-server/<mode>/cli.toml`   | Connection profile for the published API           |
 | `.local/slskd-server/private/shares/`   | Directory mounted at `/shares` in the sharing peer |
 
-Setup writes defaults when a file is missing and preserves edits on repeated runs.
+Setup creates the YAML and `slskd.env` files when they are missing. Repeated setup preserves edits.
+The `up` and `check` commands write `cli.toml` after the built CLI connects to the running container.
 Each container loads its own YAML file. The setup supplies the API key and HTTP settings through Docker Compose.
 In private mode, Compose also fixes the Soulseek address and port to `soulfind:2242`.
 After editing YAML, run `down` and then `up` for that mode to reload the file.
-A restart can change the loopback port. Startup refreshes the corresponding CLI connection profile.
+When Docker chooses the port, a restart can change it. Startup refreshes the corresponding CLI connection profile.
 
 Git ignores the local directory. Docker keeps each slskd instance's application data in its own named volume at `/app`.
 In Docker Desktop, use **Volumes** to locate the checkout's client or peer volume.
 The client volume holds its database, logs, incomplete files, and downloads.
 Private and public mode each have their own client volume.
 
-### Data from the former setup
+### API address and port on the host
 
-The old `slskd-instance` setup kept configuration in `.local/slskd-instance/` and application data in `.local/slskd-instance/app/`.
-If you set `SLSKD_INSTANCE_CONFIG_DIR`, look there for the old YAML and CLI profile.
-The later private setup kept shares in `.local/soulseek-test/shares/` and application data in Docker volumes named `slskd-cli-soulseek-*`.
+Both the CLI-facing slskd instance and the sharing peer listen on port `5030` inside their own containers.
+They can use the same port because each container has its own network address.
+Docker publishes only the CLI-facing API on the host. The peer's API stays inside Docker.
 
-Run setup for the new mode. Copy the settings you need into its YAML and select its new CLI connection profile.
-Copy any files you want to share into the new private share directory.
-To recover an old download, copy it from the old application directory or export it from the old client volume.
-Use Docker Desktop’s **Containers** tab to stop your previous `slskd-cli-test-*` or `slskd-cli-soulseek-*` Compose project.
+By default, Docker publishes the CLI-facing API on `127.0.0.1` and chooses a free host port.
+To select the address and port, edit or add these settings in `.local/slskd-server/<mode>/slskd.env`:
+
+```dotenv
+SLSKD_SERVER_BIND_ADDRESS=127.0.0.1
+SLSKD_SERVER_HOST_PORT=5031
+```
+
+Use `0` to let Docker choose the host port. If two checkouts run together, give them different fixed ports or use `0`.
+Run `pnpm slskd-server <mode> up` to apply the settings and refresh `cli.toml`.
+For upstream configuration, see [Public Soulseek](#public-soulseek).
+
+### Server environment variables
+
+| Variable                                   | Where it is set                | Purpose                                                                               |
+| ------------------------------------------ | ------------------------------ | ------------------------------------------------------------------------------------- |
+| `SLSKD_API_KEY`                            | `slskd.env`                    | Configures the key accepted by slskd. The value starts with `role=ReadWrite;`.        |
+| `SLSKD_PASSWORD`                           | `slskd.env`                    | Sets the slskd web login password.                                                    |
+| `SLSKD_CONFIG`                             | Docker Compose                 | Points slskd to the mounted YAML.                                                     |
+| `SLSKD_HTTP_PORT`                          | Docker Compose                 | Sets the HTTP port inside the slskd container.                                        |
+| `SLSKD_SERVER_BIND_ADDRESS`                | `slskd.env`                    | Selects the host IP address Docker publishes the API on.                              |
+| `SLSKD_SERVER_HOST_PORT`                   | `slskd.env`                    | Selects the published host port. Use `0` for automatic assignment.                    |
+| `SLSKD_NO_HTTPS`, `SLSKD_NO_VERSION_CHECK` | Docker Compose                 | Disable HTTPS and startup version checks in this setup.                               |
+| `SLSKD_SLSK_ADDRESS`, `SLSKD_SLSK_PORT`    | Private mode in Docker Compose | Point both slskd containers to Soulfind. Public mode reads the upstream from YAML.    |
+| `SLSKD_SERVER_SCOPE`                       | Shell running `slskd-server`   | Selects a separate Soulfind service and network. CI sets a unique value for each run. |
 
 ## Commands
 
@@ -98,7 +120,6 @@ Use Docker Desktop’s **Containers** tab to stop your previous `slskd-cli-test-
 | `pnpm slskd-server soulfind down` | Remove the shared service and its network after bringing down the attached checkouts. |
 
 Use `public` in place of `private` to manage the public instance.
-Run `unset SLSKD_CLI_CONFIG` to return to the default CLI profile.
 
 ## Share a file and find it
 

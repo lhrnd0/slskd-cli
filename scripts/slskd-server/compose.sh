@@ -12,4 +12,5 @@ project="slskd-server-${checksum%% *}-$SLSKD_SERVER_MODE"
 if [ "$SLSKD_SERVER_MODE" = private ]; then
   set -- -f scripts/slskd-server/docker-compose.private.yaml "$@"
 fi
-exec docker compose -p "$project" -f scripts/slskd-server/docker-compose.yaml "$@"
+exec docker compose --env-file "$SLSKD_SERVER_DIR/slskd.env" \
+  -p "$project" -f scripts/slskd-server/docker-compose.yaml "$@"

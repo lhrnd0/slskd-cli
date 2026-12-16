@@ -9,9 +9,9 @@ help() {
 Usage: pnpm slskd-server [private|public] <command>
        pnpm slskd-server soulfind <up|stop|down|logs>
 
-  setup    Prepare this checkout's local settings.
-  up       Start slskd, wait for login, and check the CLI connection.
-  check    Build the CLI and refresh its connection profile.
+  setup    Create this checkout's container configuration.
+  up       Start slskd, wait for login, and write cli.toml after the CLI connects.
+  check    Build the CLI, check connectivity, and refresh cli.toml.
   stop     Stop this checkout's containers.
   down     Remove this checkout's containers and retain their data.
   logs     Show this checkout's service logs.

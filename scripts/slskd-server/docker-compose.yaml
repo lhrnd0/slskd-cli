@@ -22,7 +22,9 @@ services:
       retries: 30
       start_period: 10s
     ports:
-      - "127.0.0.1::5030"
+      - target: 5030
+        host_ip: "${SLSKD_SERVER_BIND_ADDRESS:-127.0.0.1}"
+        published: "${SLSKD_SERVER_HOST_PORT:-0}"
     volumes:
       - client-data:/app
       - type: bind
