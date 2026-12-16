@@ -35,7 +35,8 @@ Each page contains its subcommands, options, result fields, examples, and releva
 Start with [Contributing](../CONTRIBUTING.md) for contribution rules.
 
 - [Setup](development/setup.md) covers installing and starting a checkout.
-- [slskd-server](development/slskd-server.md) covers the network, peer commands, and test suites.
+- [slskd-server](development/slskd-server.md) covers server configuration, networking, and peer commands.
+- [Testing](development/testing.md) covers test suites, local checks, and CI.
 - [Architecture](development/architecture.md): module responsibilities and state ownership.
 - [Releasing](development/releasing.md): verification, source tags, publication, and recovery.
 
