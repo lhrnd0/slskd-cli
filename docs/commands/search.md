@@ -84,11 +84,11 @@ Both forms read search details without fetching candidates.
 
 ### Watch options
 
-| Option                              | Meaning                                            | Default |
-| ----------------------------------- | -------------------------------------------------- | ------- |
-| `--watch`                           | Stream one search as newline-delimited JSON        | Off     |
-| `--poll-interval-ms <ms>`           | Integer from `100` to `60000`                      | `1000`  |
-| `--watch-timeout-seconds <seconds>` | Integer from `1` to `3600`; bounds the observation | `300`   |
+| Option                              | Meaning                                                                       | Default |
+| ----------------------------------- | ----------------------------------------------------------------------------- | ------- |
+| `--watch`                           | Stream one search as newline-delimited JSON                                   | Off     |
+| `--poll-interval-ms <ms>`           | Integer from `100` to `60000`                                                 | `1000`  |
+| `--watch-timeout-seconds <seconds>` | Integer from `1` to `3600`. Bounds observation after the compatibility check. | `300`   |
 
 The polling and watch timeout options require `--watch`.
 The shared `--timeout-ms` still bounds each HTTP request separately.

@@ -55,21 +55,26 @@ liveTest(
     ).result;
 
     try {
+      const summary = JSON.parse(await runCli("search", searchId));
+      expect(summary).toMatchObject({
+        ok: true,
+        result: { searchId, query, state: expect.any(String), startedAt: expect.any(String) },
+      });
       const stdout = await runCli("search", searchId, "--watch", "--poll-interval-ms", "250");
       const events = stdout.split("\n").map((line) => JSON.parse(line).result);
       const fields = {
         searchId,
         query,
         state: expect.any(String),
-        startedAt: expect.any(String),
+        startedAt: summary.result.startedAt,
         responseCount: expect.any(Number),
         fileCount: expect.any(Number),
         lockedFileCount: expect.any(Number),
       };
-      expect(events[0]).toEqual({ event: "started", ...fields, endedAt: null });
+      expect(events[0]).toStrictEqual({ event: "started", ...fields, endedAt: events[0].endedAt });
       expect(events[1]).toEqual({ ...events[0], event: "progress" });
       for (const progress of events.slice(1, -1)) {
-        expect(progress).toEqual({ event: "progress", ...fields, endedAt: progress.endedAt });
+        expect(progress).toStrictEqual({ event: "progress", ...fields, endedAt: progress.endedAt });
       }
       const finalSummary = events.at(-2);
       expect(finalSummary.endedAt).toEqual(expect.any(String));
@@ -91,10 +96,10 @@ liveTest(
         },
       });
 
-      const replay = (await runCli("search", searchId, "--watch"))
+      const finalizedWatch = (await runCli("search", searchId, "--watch"))
         .split("\n")
         .map((line) => JSON.parse(line).result);
-      expect(replay).toEqual([
+      expect(finalizedWatch).toEqual([
         { ...finalSummary, event: "started" },
         finalSummary,
         { ...finalSummary, event: "ended", reason: "completed" },

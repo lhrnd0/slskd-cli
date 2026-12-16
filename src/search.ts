@@ -98,7 +98,7 @@ function mapMissingSearch(error: RequestFailure): RequestFailure {
 
 export function getSearchEffect(
   searchId: string,
-): Effect.Effect<JsonRecord, RequestFailure, SlskdRequest> {
+): Effect.Effect<JsonRecord & { id: string }, RequestFailure, SlskdRequest> {
   return Effect.gen(function* () {
     const id = yield* validate(() => canonicalSearchId(searchId));
     const value = yield* requestEffect("GET", `searches/${encodeURIComponent(id)}`).pipe(
@@ -118,7 +118,7 @@ export function getSearchEffect(
     ) {
       return yield* Effect.fail(missingOrExpiredError(search));
     }
-    return search;
+    return { ...search, id };
   });
 }
 
@@ -185,7 +185,7 @@ function searchSummary(searchId: string, search: JsonRecord) {
 }
 
 export const searchSummaryEffect = (searchId: string) =>
-  Effect.map(getSearchEffect(searchId), (search) => searchSummary(searchId.toLowerCase(), search));
+  Effect.map(getSearchEffect(searchId), (search) => searchSummary(search.id, search));
 
 function searchSummaries(value: unknown) {
   if (!Array.isArray(value)) {
@@ -280,7 +280,7 @@ export function searchCandidatesEffect(
 ): Effect.Effect<Candidate[], RequestFailure, SlskdRequest> {
   return Effect.gen(function* () {
     const search = yield* getSearchEffect(searchId);
-    const id = (search.id as string).toLowerCase();
+    const id = search.id;
     const responses = yield* requestEffect("GET", `searches/${encodeURIComponent(id)}/responses`);
     return yield* validate(() => candidatesFromResponses(id, responses));
   });
@@ -347,32 +347,32 @@ export function searchWatchStream(
       const pollSummary = Effect.sleep(pollIntervalMs).pipe(Effect.andThen(readSummary));
       const next: Effect.Effect<SearchWatchEvent, RequestFailure | Cause.Done, SlskdRequest> =
         Effect.gen(function* () {
-          if (phase === "done") return yield* Cause.done();
           if (phase === "attach") {
-            yield* withinDeadline(readSummary);
+            yield* readSummary;
             phase = "initial-progress";
-            return { event: "started", ...summary } as const;
+            return { event: "started", ...summary };
           }
           if (phase === "poll") {
             if (finalized) {
               phase = "done";
-              return { event: "ended", reason: "completed", ...summary } as const;
+              return { event: "ended", reason: "completed", ...summary };
             }
-            yield* withinDeadline(pollSummary);
+            yield* pollSummary;
           }
           phase = "poll";
-          return { event: "progress", ...summary } as const;
-        }).pipe(
-          Effect.catchTag("WatchDeadline", () => {
-            phase = "done";
-            return Effect.succeed<SearchWatchEvent>({
-              event: "ended",
-              reason: "deadline",
-              ...summary,
-            });
-          }),
-        );
-      return Effect.map(next, (event) => [event] as const);
+          return { event: "progress", ...summary };
+        });
+      return Effect.suspend(() => (phase === "done" ? Cause.done() : withinDeadline(next))).pipe(
+        Effect.catchTag("WatchDeadline", () => {
+          phase = "done";
+          return Effect.succeed<SearchWatchEvent>({
+            event: "ended",
+            reason: "deadline",
+            ...summary,
+          });
+        }),
+        Effect.map((event) => [event] as const),
+      );
     }),
   );
 }

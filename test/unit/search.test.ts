@@ -77,3 +77,24 @@ test("a deadline before the first search read emits an empty summary", async () 
     },
   ]);
 });
+
+test("a slow reader gets the watch deadline instead of a late completion", async () => {
+  const searchId = "f8dd4bb3-d4e3-4160-8311-1d3018b74160";
+  const endedAt = "2026-12-16T17:53:26.988Z";
+  const events = await Effect.runPromise(
+    searchWatchStream(searchId, { watchTimeoutSeconds: 1 }).pipe(
+      Stream.tap((event) => (event.event === "started" ? Effect.sleep(1_100) : Effect.void)),
+      Stream.runCollect,
+      Effect.provideService(SlskdRequest, {
+        requestWithStatus: () =>
+          Effect.succeed({
+            status: 200,
+            body: { id: searchId, state: "Completed, TimedOut", endedAt },
+          }),
+      }),
+    ),
+  );
+
+  expect(events.map((event) => event.event)).toEqual(["started", "ended"]);
+  expect(events[1]).toEqual({ ...events[0], event: "ended", reason: "deadline" });
+});

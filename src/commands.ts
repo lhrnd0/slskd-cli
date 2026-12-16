@@ -12,7 +12,15 @@ import * as Flag from "effect/cli/Flag";
 import * as GlobalFlag from "effect/cli/GlobalFlag";
 import * as Param from "effect/cli/Param";
 import * as Primitive from "effect/cli/Primitive";
-import { CliError, CoreFailure, failure, requireYes, type RequestFailure } from "./core.js";
+import {
+  CliError,
+  CoreFailure,
+  failure,
+  requireYes,
+  validateEffect,
+  type RequestFailure,
+} from "./core.js";
+import { canonicalSearchId } from "./search.js";
 
 export type Flags = Record<string, string | boolean | string[]>;
 const fail = (message: string) => failure("INVALID_INPUT", message, 2);
@@ -25,7 +33,7 @@ type Category =
   | "folder"
   | "help";
 const FlagCategory = Context.Service<never, Category>("slskd-cli/FlagCategory");
-type Policy = { allowed: ReadonlyArray<string>; mutation: boolean };
+type Policy = { allowed: ReadonlyArray<string>; mutation: boolean; groupOperand?: string };
 const CommandPolicy = Context.Service<never, Policy>("slskd-cli/CommandPolicy");
 // NUL is impossible in process argv. It protects literal single-dash operands from short-option parsing.
 const unescape = (value: string) => (value.startsWith("\0") ? value.slice(1) : value);
@@ -67,9 +75,11 @@ const flags = {
     Flag.annotate(FlagCategory, "message"),
   ),
 };
+const searchIdArgument = "searchId";
 const searchLookupPolicy: Policy = {
   allowed: ["watch", "poll-interval-ms", "watch-timeout-seconds"],
   mutation: false,
+  groupOperand: searchIdArgument,
 };
 
 /** Preserve diagnostic order while sharing each command's policy with generated help. */
@@ -203,15 +213,15 @@ export function runCommands(argv: string[], dispatch: Dispatch) {
               })
               .map((flag) => flag.name),
           );
+          const command = event.commandPath.join(" ");
           const helpDoc = {
             ...event.helpDoc,
             inheritedFlags: (event.helpDoc.inheritedFlags ?? []).filter((flag) =>
               visible.has(flag.name),
             ),
-            ...(spec.name === "search"
+            ...(policy?.groupOperand
               ? {
-                  usage:
-                    "slskd search <searchId> [--watch] [flags]\n  slskd search <subcommand> [flags]",
+                  usage: `${command} <${policy.groupOperand}> [--watch] [flags]\n  ${command} <subcommand> [flags]`,
                 }
               : {}),
           };
@@ -245,6 +255,25 @@ export function runCommands(argv: string[], dispatch: Dispatch) {
   const getFlags = Effect.map(root, normalizeFlags);
   const operands = (name: string) =>
     Argument.String(name).pipe(Argument.map(unescape), Argument.variadic());
+  function validateArguments(
+    operands: readonly string[],
+    count: number | ((values: readonly string[]) => boolean),
+    allowEmpty = false,
+  ) {
+    const schema = Schema.Array(Schema.String).pipe(
+      Schema.check(
+        Schema.makeFilter(
+          (values) =>
+            (allowEmpty || values.every((value) => value.length > 0)) &&
+            (typeof count === "number" ? values.length === count : count(values)),
+        ),
+      ),
+    );
+    return Schema.decodeUnknownEffect(schema)(operands).pipe(
+      Effect.asVoid,
+      Effect.mapError(() => fail("Invalid command arguments.")),
+    );
+  }
   function operation(
     path: string[],
     names: string,
@@ -273,20 +302,11 @@ export function runCommands(argv: string[], dispatch: Dispatch) {
             try: () => validateFlags([...path, ...operands], flags, spec, true, policy),
             catch: (error) => error as CoreFailure,
           });
-          const schema = Schema.Array(Schema.String).pipe(
-            Schema.check(
-              Schema.makeFilter(
-                (values) =>
-                  (path[0] === "message" || values.every((value) => value.length > 0)) &&
-                  (typeof count === "number" ? values.length === count : count(values)),
-              ),
-            ),
+          return yield* dispatch(
+            [...path, ...operands],
+            flags,
+            validateArguments(operands, count, path[0] === "message"),
           );
-          const validateOperands = Schema.decodeUnknownEffect(schema)(operands).pipe(
-            Effect.asVoid,
-            Effect.mapError(() => fail("Invalid command arguments.")),
-          );
-          return yield* dispatch([...path, ...operands], flags, validateOperands);
         }),
     ).pipe(Command.withDescription(description), Command.annotate(CommandPolicy, policy));
   }
@@ -296,39 +316,44 @@ export function runCommands(argv: string[], dispatch: Dispatch) {
     parsed: Flags,
   ): Effect.Effect<void, unknown, Command.Environment> {
     return Effect.gen(function* () {
-      const searchLookup = path[0] === "search" && values.length === 1;
+      const spec = Option.getOrThrow(
+        CommandSpec.resolve(tree, ["slskd", ...path], { builtIns: [] }),
+      );
+      const policy = Option.getOrUndefined(Context.getOption(spec.annotations, CommandPolicy));
+      const hasGroupOperand = policy?.groupOperand !== undefined && values.length === 1;
       if (parsed.help === true) {
-        if (values.length && !searchLookup) return yield* Effect.fail(fail("Unknown help topic."));
+        if (values.length && !hasGroupOperand)
+          return yield* Effect.fail(fail("Unknown help topic."));
         return yield* help(path);
       }
       if (path.length === 0 && values.length === 0 && Object.keys(parsed).length === 0)
         return yield* help([]);
       if (path[0] === "message" && values.length === 0 && Object.keys(parsed).length === 0)
         return yield* help(path);
-      const spec = Option.getOrThrow(
-        CommandSpec.resolve(tree, ["slskd", ...path], { builtIns: [] }),
-      );
       yield* Effect.try({
         try: () =>
           validateFlags(
             [...path, ...values],
             parsed,
             spec,
-            searchLookup,
-            searchLookup ? searchLookupPolicy : undefined,
+            hasGroupOperand,
+            hasGroupOperand ? policy : undefined,
           ),
         catch: (error) => error as CoreFailure,
       });
       if (path.length === 1 && values.length === 0) return yield* help(path);
+      if (hasGroupOperand) {
+        yield* validateArguments(values, 1);
+        yield* validateEffect(() => canonicalSearchId(values[0]!));
+      }
       return yield* dispatch([...path, ...values], parsed, Effect.void);
     });
   }
   const group = <const Commands extends ReadonlyArray<Command.Command.Any>>(
     name: string,
     commands: Commands,
-    operandName = "operands",
   ) =>
-    Command.make(name, { operands: operands(operandName) }, ({ operands }) =>
+    Command.make(name, { operands: operands("operands") }, ({ operands }) =>
       Effect.flatMap(getFlags, (flags) => fallback([name], [...operands], flags)),
     ).pipe(Command.withSubcommands(commands));
   const helpCommand = Command.make("help", { topic: operands("topic") }, ({ topic }) =>
@@ -344,9 +369,20 @@ export function runCommands(argv: string[], dispatch: Dispatch) {
   const tree = root.pipe(
     Command.withSubcommands([
       operation(["check"], "operands", 0, "Check connectivity and slskd compatibility."),
-      group(
+      Command.make(
         "search",
-        [
+        {
+          searchId: Argument.String(searchIdArgument).pipe(
+            Argument.map(unescape),
+            Argument.optional,
+          ),
+        },
+        ({ searchId }) =>
+          Effect.flatMap(getFlags, (flags) =>
+            fallback(["search"], Option.toArray(searchId), flags),
+          ),
+      ).pipe(
+        Command.withSubcommands([
           operation(["search", "list"], "operands", 0, "List Searches stored in slskd."),
           operation(
             ["search", "create"],
@@ -370,9 +406,7 @@ export function runCommands(argv: string[], dispatch: Dispatch) {
             [],
             true,
           ),
-        ],
-        "searchId",
-      ).pipe(
+        ]),
         Command.withDescription("Read a Search summary or use --watch to stream progress."),
         Command.annotate(CommandPolicy, searchLookupPolicy),
       ),
