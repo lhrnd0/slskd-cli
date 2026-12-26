@@ -47,6 +47,7 @@ Start with [Contributing](../CONTRIBUTING.md) for contribution rules.
 - [slskd owns private message state](adr/0003-slskd-owns-private-message-state.md).
 - [Private Soulseek test environment](adr/0005-test-against-a-private-soulseek-server.md).
 - [Search filtering research](research/search-filtering.md): upstream evidence and proposed behavior; proposals are not implemented command reference.
+- [Search SignalR research](research/search-signalr.md) covers web UI progress, `LIST` and `UPDATE`, and the final REST fetch.
 
 ## Upstream slskd
 

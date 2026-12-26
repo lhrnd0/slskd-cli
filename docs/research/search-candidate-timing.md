@@ -187,3 +187,4 @@ A 60-second search lifetime sets an inactivity timeout from the last peer respon
 The polls can miss a short gap between slskd’s writes. Watcher line receipt also includes process and I/O delay.
 The observations cover this slskd version, these queries, and these response volumes.
 The private pause controls the test peer’s timing. It gives no evidence about typical peer response delays.
+The web UI receives progress from SignalR. [Search SignalR research](search-signalr.md)
